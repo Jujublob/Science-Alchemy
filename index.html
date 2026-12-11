@@ -189,6 +189,92 @@ main {
   border-color: var(--moss);
 }
 
+#trash {
+  position: absolute;
+  right: 20px;
+  bottom: 24px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 12px;
+  color: var(--ink-soft);
+  border: 1px dashed var(--rule);
+  pointer-events: none;
+  opacity: 0.75;
+  transition: color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+#trash svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+#trash span {
+  font-family: var(--mono);
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+#trash.hover {
+  color: var(--ember);
+  border-color: var(--ember);
+  opacity: 1;
+}
+
+.chip.bye .chip-box {
+  transition: transform 0.18s ease, opacity 0.18s ease;
+  transform: rotate(0deg) scale(0.3);
+  opacity: 0;
+}
+
+.field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.field-row label {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ink-soft);
+}
+
+.field-row input {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  padding: 7px 10px;
+  outline: none;
+}
+
+.field-row input:focus {
+  border-color: var(--moss);
+}
+
+#apiKeyInput {
+  width: 220px;
+}
+
+#limitInput {
+  width: 70px;
+}
+
+.key-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+
 #elementList {
   flex: 1;
   overflow-y: auto;
@@ -641,6 +727,7 @@ main {
     <div class="masthead-actions">
       <span id="progress"><strong id="progressCount">0</strong>&nbsp;éléments au carnet</span>
       <button id="modelsBtn" class="btn" type="button">Modèles</button>
+      <button id="keyBtn" class="btn" type="button">Clé API</button>
       <button id="exportBtn" class="btn" type="button">Exporter les mélanges</button>
       <button id="clearBtn" class="btn" type="button">Effacer le carnet</button>
       <button id="resetBtn" class="btn danger" type="button">Recommencer</button>
@@ -670,6 +757,10 @@ main {
 
     <div id="board" aria-label="Carnet de combinaisons">
       <p id="hint" class="hint">Glisse un élément sur un autre — ou clique sur plusieurs, puis « Combiner ».</p>
+      <div id="trash" aria-label="Glisser ici pour jeter">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
+        <span>Jeter</span>
+      </div>
     </div>
   </main>
 
@@ -692,6 +783,9 @@ const ANON_KEY = "0000000000";
 
 const DB_URL = "https://textdb.dev/api/data/9d10c54a-f564-483d-bad5-3d9e8601d76b";
 const PARAM_KEY = "science-alchemy-param-v1";
+const KEY_STORE = "science-alchemy-apikey";
+const LIMIT_STORE = "science-alchemy-limit";
+const SLOTS_STORE = "science-alchemy-slots";
 const SAVE_KEY = "science-alchemy-save-v4";
 
 const MODEL_POOL = [
@@ -745,6 +839,9 @@ let onlineModels = null;
 let onlineModelsFetchedAt = 0;
 let sharedMergedCount = 0;
 let maxParams = null;
+let apiKey = "";
+let rateLimitPerMin = 6;
+const hordeSlots = [];
 
 const busyModels = new Set();
 
@@ -758,6 +855,7 @@ const modalBackdropEl = document.getElementById("modalBackdrop");
 const modalContentEl = document.getElementById("modalContent");
 const modalCloseEl = document.getElementById("modalClose");
 const paramFilterEl = document.getElementById("paramFilter");
+const trashEl = document.getElementById("trash");
 
 const combineBarEl = document.createElement("button");
 combineBarEl.id = "combineBar";
@@ -858,19 +956,52 @@ function buildPrompt(names) {
     "Le m\u00e9lange peut para\u00eetre improbable : invente le ou les \u00e9l\u00e9ments obtenus (un mat\u00e9riau, un ph\u00e9nom\u00e8ne, un objet, une m\u00e9taphore concr\u00e8te). Ne r\u00e9ponds JAMAIS que cela n'existe pas, ne r\u00e9ponds jamais RIEN.\n" +
     "R\u00e9ponds UNIQUEMENT par des \u00e9l\u00e9ments au format exact, s\u00e9par\u00e9s par | :\n" +
     "Nom de l'\u00e9l\u00e9ment :: un-seul-emoji\n" +
-    "évite de faire trop d'éléments, fait en un minimum, produits par les deux éléments de base. 1, c'est trés bien." +
+    "Évite de faire trop d'éléments : fais-en un minimum, produits par les éléments combinés. Un seul, c'est très bien.\n" +
     "Exemple : Vapeur :: \uD83D\uDCA8 | Cendre :: \uD83C\uDF2B\uFE0F\n" +
     "Noms courts et concrets : 1 \u00e0 3 mots chacun, sans phrase, sans num\u00e9rotation, sans explication."
   );
 }
 
+function loadCredentials() {
+  try {
+    apiKey = localStorage.getItem(KEY_STORE) || "";
+    const v = Number(localStorage.getItem(LIMIT_STORE));
+    if (v >= 1 && v <= 60) rateLimitPerMin = v;
+    const saved = JSON.parse(localStorage.getItem(SLOTS_STORE) || "[]");
+    if (Array.isArray(saved)) {
+      const now = Date.now();
+      saved.forEach((t) => {
+        if (typeof t === "number" && now - t < 60000) hordeSlots.push(t);
+      });
+    }
+  } catch (err) {}
+}
+
+async function acquireHordeSlot() {
+  for (;;) {
+    const now = Date.now();
+    while (hordeSlots.length && now - hordeSlots[0] > 60000) {
+      hordeSlots.shift();
+    }
+    if (hordeSlots.length < rateLimitPerMin) {
+      hordeSlots.push(now);
+      try {
+        localStorage.setItem(SLOTS_STORE, JSON.stringify(hordeSlots));
+      } catch (err) {}
+      return;
+    }
+    await sleep(Math.max(250, 60000 - (now - hordeSlots[0])));
+  }
+}
+
 async function requestHorde(model, prompt) {
+  if (apiKey) await acquireHordeSlot();
   const res = await fetch(API_BASE + "/generate/text/async", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "Client-Agent": CLIENT_AGENT,
-      apikey: ANON_KEY
+      apikey: apiKey || ANON_KEY
     },
     body: JSON.stringify({
       prompt: prompt,
@@ -1359,6 +1490,7 @@ document.addEventListener("pointermove", (event) => {
       if (c !== drag.chip) c.box.classList.remove("drop-target");
     });
     if (target) target.box.classList.add("drop-target");
+    trashEl.classList.toggle("hover", trashHit(ev));
   });
 });
 
@@ -1369,9 +1501,14 @@ document.addEventListener("pointerup", (event) => {
   const moved = drag.moved;
   const target = moved ? findDropTarget(event) : null;
   state.chips.forEach((c) => c.box.classList.remove("drop-target"));
+  trashEl.classList.remove("hover");
   drag = null;
   if (!moved) {
     toggleSelect(chip);
+    return;
+  }
+  if (trashHit(event)) {
+    trashChip(chip);
     return;
   }
   if (!target) return;
@@ -1381,6 +1518,23 @@ document.addEventListener("pointerup", (event) => {
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") clearSelection();
 });
+
+function trashHit(event) {
+  const rect = trashEl.getBoundingClientRect();
+  return (
+    event.clientX >= rect.left &&
+    event.clientX <= rect.right &&
+    event.clientY >= rect.top &&
+    event.clientY <= rect.bottom
+  );
+}
+
+function trashChip(chip) {
+  chip.el.classList.add("bye");
+  selection.delete(chip.id);
+  setTimeout(() => removeChip(chip), 190);
+  save();
+}
 
 function findDropTarget(event) {
   const dragged = drag ? drag.chip : null;
@@ -1529,6 +1683,40 @@ function exportShared() {
   showToast("Carnet partag\u00e9 t\u00e9l\u00e9charg\u00e9. Envoie-le \u00e0 la racine du site Neocities pour le publier.");
 }
 
+function showKeyModal() {
+  openModal(
+    "<h1>Cl\u00e9 API Horde</h1>" +
+    "<p>Avec une cl\u00e9, tes g\u00e9n\u00e9rations passent avant celles des visiteurs anonymes \u2014 mais elles consomment tes kudos.</p>" +
+    "<p>Ta cl\u00e9 reste dans ce navigateur : elle n'appara\u00eet jamais dans le code source du site et n'est envoy\u00e9e qu'aux serveurs de l'AI Horde.</p>" +
+    "<p class=\"muted\">La limite de requ\u00eates s'applique tant que la cl\u00e9 est enregistr\u00e9e, m\u00eame apr\u00e8s un rechargement de la page.</p>" +
+    "<div class=\"field-row\"><label for=\"apiKeyInput\">Cl\u00e9 API</label><input id=\"apiKeyInput\" type=\"password\" autocomplete=\"off\" spellcheck=\"false\"></div>" +
+    "<div class=\"field-row\"><label for=\"limitInput\">Requ\u00eates / minute</label><input id=\"limitInput\" type=\"number\" min=\"1\" max=\"60\" step=\"1\"></div>" +
+    "<div class=\"key-actions\"><button id=\"saveKeyBtn\" class=\"btn solid\" type=\"button\">Enregistrer</button><button id=\"clearKeyBtn\" class=\"btn\" type=\"button\">Effacer</button></div>"
+  );
+  const keyInput = document.getElementById("apiKeyInput");
+  const limitInput = document.getElementById("limitInput");
+  keyInput.value = apiKey;
+  limitInput.value = String(rateLimitPerMin);
+  document.getElementById("saveKeyBtn").addEventListener("click", () => {
+    apiKey = keyInput.value.trim();
+    const v = Number(limitInput.value);
+    if (v >= 1 && v <= 60) rateLimitPerMin = v;
+    try {
+      localStorage.setItem(KEY_STORE, apiKey);
+      localStorage.setItem(LIMIT_STORE, String(rateLimitPerMin));
+    } catch (err) {}
+    closeModal();
+    showToast(apiKey ? "Cl\u00e9 enregistr\u00e9e dans ce navigateur." : "Cl\u00e9 effac\u00e9e. Retour au mode anonyme.");
+  });
+  document.getElementById("clearKeyBtn").addEventListener("click", () => {
+    apiKey = "";
+    try {
+      localStorage.removeItem(KEY_STORE);
+    } catch (err) {}
+    keyInput.value = "";
+  });
+}
+
 function showModels() {
   const rows = MODEL_POOL.map((m) => {
     const p = modelParams(m.name);
@@ -1564,6 +1752,7 @@ modalBackdropEl.addEventListener("click", (event) => {
   if (event.target === modalBackdropEl) closeModal();
 });
 document.getElementById("modelsBtn").addEventListener("click", showModels);
+document.getElementById("keyBtn").addEventListener("click", showKeyModal);
 document.getElementById("exportBtn").addEventListener("click", exportShared);
 searchEl.addEventListener("input", () => renderSidebar(searchEl.value));
 combineBarEl.addEventListener("click", () => {
@@ -1604,6 +1793,7 @@ function loadMaxParams() {
 
 async function init() {
   loadMaxParams();
+  loadCredentials();
   const loaded = load();
   mergeShared();
   if (!loaded) {
