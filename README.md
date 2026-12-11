@@ -7,6 +7,8 @@ Site de type *Infinite Craft* / *Little Alchemy* : on part de 4 éléments de ba
 Ouvrez `index.html` (ou déployez le dossier tel quel sur GitHub Pages / Netlify / n'importe quel hébergeur statique) et c'est parti :
 
 - **Glisser-déposer** un élément sur un autre → l'IA décide du résultat.
+- **Clic** sur plusieurs éléments (jusqu'à 10) puis bouton **⚗️ Combiner** → combinaison multi-éléments.
+- L'IA répond avec **un ou plusieurs noms d'éléments séparés par le symbole `|`** — chaque nom devient un élément du jeu (les noms identiques aux éléments combinés sont ignorés).
 - **Clic** sur un élément de la liste à droite → le remettre sur le plateau.
 - Barre de recherche, compteur de découvertes, sauvegarde automatique dans le navigateur (localStorage).
 

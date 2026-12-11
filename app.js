@@ -40,7 +40,10 @@ const EMOJI_RULES = [
   [/(esprit|r[êe]ve|pens[ée]e|id[ée]e|savoir|science|connaissance|magie|fant[ôo]me|dieu|temps|espace|univers|galaxie|trou noir|quantique|atome|mol[ée]cule|[ée]nergie)/i, "\u2728"]
 ];
 
-const SAVE_KEY = "science-alchemy-save-v1";
+const SAVE_KEY = "science-alchemy-save-v2";
+
+const MAX_COMBINE = 10;
+const NOTHING_WORDS = new Set(["rien", "aucun", "aucune", "nothing", "impossible", "echec"]);
 
 const state = {
   discovered: new Map(),
@@ -54,6 +57,11 @@ let onlineModels = null;
 let onlineModelsFetchedAt = 0;
 
 const boardEl = document.getElementById("board");
+const combineBtnEl = document.createElement("button");
+combineBtnEl.id = "combineBtn";
+combineBtnEl.className = "combine-btn hidden";
+combineBtnEl.textContent = "⚗️ Combiner";
+boardEl.appendChild(combineBtnEl);
 const hintEl = document.getElementById("hint");
 const listEl = document.getElementById("elementList");
 const searchEl = document.getElementById("search");
@@ -76,9 +84,8 @@ function normalizeName(name) {
     .trim();
 }
 
-function comboKey(a, b) {
-  const pair = [normalizeName(a), normalizeName(b)].sort();
-  return pair[0] + "|" + pair[1];
+function comboKey(names) {
+  return names.map(normalizeName).sort().join("|");
 }
 
 function emojiFor(name) {
@@ -134,13 +141,14 @@ function pickModel(excludeNames) {
   return weightedPick(pool);
 }
 
-function buildPrompt(a, b) {
+function buildPrompt(names) {
   return [
     "### Instruction",
-    "Tu es le moteur d'un jeu d'alchimie scientifique. Combine deux éléments en un nouvel élément.",
-    "Élément A : " + a,
-    "Élément B : " + b,
-    "Réponds UNIQUEMENT par le nom du résultat : un élément concret et court (1 à 3 mots), sans phrase, sans explication, sans ponctuation.",
+    "Tu es le moteur d'un jeu d'alchimie scientifique. On combine plusieurs éléments ensemble.",
+    "Éléments combinés : " + names.join(" | "),
+    "La combinaison produit UN ou PLUSIEURS nouveaux éléments.",
+    "Réponds UNIQUEMENT par le ou les noms des éléments obtenus, séparés par le symbole | (exemple : Vapeur | Énergie).",
+    "Noms courts et concrets (1 à 3 mots chacun), sans phrase, sans explication, sans ponctuation.",
     "Si la combinaison ne produit rien d'intéressant, réponds exactement : RIEN",
     "",
     "### Réponse"
@@ -159,7 +167,7 @@ async function requestHorde(model, prompt) {
       prompt: prompt,
       models: [model.name],
       params: {
-        max_length: 60,
+        max_length: 100,
         max_context_length: 400,
         temperature: 0.6,
         top_p: 0.95,
@@ -196,13 +204,15 @@ async function requestHorde(model, prompt) {
   throw new Error("TEMPS_DEPASSE");
 }
 
-function extractResultName(raw) {
+function extractResultText(raw) {
   let text = (raw || "").trim();
-  const lines = text
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (lines.length) text = lines[lines.length - 1];
+  if (!text.includes("|")) {
+    const lines = text
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (lines.length) text = lines[lines.length - 1];
+  }
   const colonIndex = text.lastIndexOf(":");
   if (colonIndex !== -1 && colonIndex < text.length - 1) text = text.slice(colonIndex + 1);
   text = text
@@ -210,8 +220,28 @@ function extractResultName(raw) {
     .replace(/[\s"'«»\-.•]+$/, "")
     .trim();
   if (!text) return null;
-  if (text.length > 40) text = text.slice(0, 40).trim();
+  if (text.length > 200) text = text.slice(0, 200).trim();
   return text;
+}
+
+function parseResults(raw, inputs) {
+  const text = extractResultText(raw);
+  if (!text) return null;
+  if (NOTHING_WORDS.has(normalizeName(text))) return null;
+  const inputNorms = new Set(inputs.map(normalizeName));
+  const seen = new Set();
+  const results = [];
+  const parts = text.split(/[|,;·•]+/);
+  for (const part of parts) {
+    const name = part.trim().replace(/^[\s"'«»\-*]+/, "").replace(/[\s"'«»\-.]+$/, "").trim();
+    if (!name || name.length > 40) continue;
+    const norm = normalizeName(name);
+    if (!norm || NOTHING_WORDS.has(norm) || inputNorms.has(norm) || seen.has(norm)) continue;
+    seen.add(norm);
+    results.push(name.charAt(0).toUpperCase() + name.slice(1));
+    if (results.length >= 5) break;
+  }
+  return results.length ? results : null;
 }
 
 function parseResult(raw, a, b) {
@@ -224,7 +254,7 @@ function parseResult(raw, a, b) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-async function generateCombination(a, b, onModelPicked) {
+async function generateCombination(names, onModelPicked) {
   const exclude = new Set();
   let lastError = null;
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -232,8 +262,8 @@ async function generateCombination(a, b, onModelPicked) {
     const model = pickModel(exclude);
     if (onModelPicked) onModelPicked(model);
     try {
-      const answer = await requestHorde(model, buildPrompt(a, b));
-      return { result: parseResult(answer.text, a, b), model: answer.model };
+      const answer = await requestHorde(model, buildPrompt(names));
+      return { results: parseResults(answer.text, names), model: answer.model };
     } catch (err) {
       lastError = err;
       exclude.add(model.name);
@@ -343,6 +373,43 @@ function setChipPosition(chip, x, y) {
 function removeChip(chip) {
   chip.el.remove();
   state.chips = state.chips.filter((c) => c !== chip);
+  selection.delete(chip.id);
+  updateCombineBtn();
+}
+
+const selection = new Set();
+
+function toggleSelect(chip) {
+  if (selection.has(chip.id)) {
+    selection.delete(chip.id);
+    chip.el.classList.remove("selected");
+  } else {
+    if (selection.size >= MAX_COMBINE) {
+      showToast("⚠️ Maximum " + MAX_COMBINE + " éléments par combinaison.", "error");
+      return;
+    }
+    selection.add(chip.id);
+    chip.el.classList.add("selected");
+  }
+  updateCombineBtn();
+}
+
+function clearSelection() {
+  selection.clear();
+  state.chips.forEach((c) => c.el.classList.remove("selected"));
+  updateCombineBtn();
+}
+
+function updateCombineBtn() {
+  const btn = document.getElementById("combineBtn");
+  if (!btn) return;
+  const count = selection.size;
+  if (count >= 2) {
+    btn.textContent = "⚗️ Combiner (" + count + ")";
+    btn.classList.remove("hidden");
+  } else {
+    btn.classList.add("hidden");
+  }
 }
 
 function hideHint() {
@@ -387,11 +454,16 @@ document.addEventListener("pointerup", (event) => {
   if (!drag) return;
   const chip = drag.chip;
   chip.el.classList.remove("dragging");
-  const target = drag.moved ? findDropTarget(event) : null;
+  const moved = drag.moved;
+  const target = moved ? findDropTarget(event) : null;
   state.chips.forEach((c) => c.el.classList.remove("drop-target"));
   drag = null;
+  if (!moved) {
+    toggleSelect(chip);
+    return;
+  }
   if (!target) return;
-  combine(chip, target);
+  combineChips([chip, target]);
 });
 
 function findDropTarget(event) {
@@ -405,71 +477,69 @@ function findDropTarget(event) {
   return null;
 }
 
-async function combine(a, b) {
-  const key = comboKey(a.name, b.name);
-  const midX = (a.x + b.x) / 2 + 40;
-  const midY = (a.y + b.y) / 2;
+async function combineChips(chips) {
+  const names = chips.map((c) => c.name);
+  const key = comboKey(names);
+  const avg = (fn) => chips.reduce((sum, c) => sum + fn(c), 0) / chips.length;
+  const midX = avg((c) => c.x) + 40;
+  const midY = avg((c) => c.y);
 
   if (state.combos.has(key)) {
     const known = state.combos.get(key);
     if (known === null) {
-      a.el.classList.add("shake");
-      b.el.classList.add("shake");
-      setTimeout(() => {
-        a.el.classList.remove("shake");
-        b.el.classList.remove("shake");
-      }, 450);
-      showToast("\uD83D\uDCA7 " + a.name + " + " + b.name + " ne donne rien…");
+      chips.forEach((c) => c.el.classList.add("shake"));
+      setTimeout(() => chips.forEach((c) => c.el.classList.remove("shake")), 450);
+      showToast("\uD83D\uDCA7 " + names.join(" + ") + " ne donne rien…");
       return;
     }
-    removeChip(a);
-    removeChip(b);
-    applyResult(known, { model: null, firstDiscovery: false }, midX, midY);
+    chips.forEach(removeChip);
+    applyResults(known, { model: null }, midX, midY);
     save();
     return;
   }
 
-  removeChip(a);
-  removeChip(b);
+  chips.forEach(removeChip);
   const brew = createBrew(midX, midY);
 
   try {
-    const answer = await generateCombination(a.name, b.name, (m) => {
+    const answer = await generateCombination(names, (m) => {
       brew.querySelector(".model").textContent = m.name;
     });
-    state.combos.set(key, answer.result);
-    const firstDiscovery = answer.result !== null && !state.discovered.has(answer.result);
-    if (answer.result !== null) {
-      state.discovered.set(answer.result, { recipe: [a.name, b.name] });
-      if (firstDiscovery) {
-        state.recentDiscoveries = [answer.result].concat(state.recentDiscoveries).slice(0, 8);
+    state.combos.set(key, answer.results);
+    const newNames = answer.results
+      ? answer.results.filter((r) => !state.discovered.has(r))
+      : [];
+    if (answer.results) {
+      answer.results.forEach((r) => state.discovered.set(r, { recipe: names }));
+      if (newNames.length) {
+        state.recentDiscoveries = newNames.concat(state.recentDiscoveries).slice(0, 8);
       }
     }
     removeBrew(brew);
-    applyResult(answer.result, { model: answer.model, firstDiscovery: firstDiscovery }, midX, midY);
+    applyResults(answer.results, { model: answer.model, newNames: newNames }, midX, midY);
     updateProgress();
     renderSidebar(searchEl.value);
     save();
   } catch (err) {
     removeBrew(brew);
-    addChip(a.name, a.x, a.y, true);
-    addChip(b.name, b.x, b.y, true);
+    chips.forEach((c) => addChip(c.name, c.x, c.y, true));
     showToast("\u26A0\uFE0F " + errorMessage(err), "error");
   }
 }
 
-function applyResult(result, info, x, y) {
-  if (result === null) {
+function applyResults(results, info, x, y) {
+  if (!results) {
     showToast("\uD83D\uDCA7 Cette combinaison ne donne rien…");
     return;
   }
-  const chip = addChip(result, x, y, true);
+  results.forEach((name, i) => {
+    addChip(name, x + (i - (results.length - 1) / 2) * 30, y + (i % 2) * 50, true);
+  });
   hideHint();
-  if (info.firstDiscovery) {
-    showToast("\uD83C\uDF89 Découverte : " + result + " !", "discovery", info.model);
-    chip.el.classList.add("first-discovery");
+  if (info.newNames && info.newNames.length) {
+    showToast("\uD83C\uDF89 Découverte : " + info.newNames.join(", ") + " !", "discovery", info.model);
   } else if (info.model) {
-    showToast(emojiFor(result) + " " + result, "success", info.model);
+    showToast(emojiFor(results[0]) + " " + results.join(" | "), "success", info.model);
   }
 }
 
@@ -526,8 +596,8 @@ function showWelcome() {
     "<p>Partez de quatre éléments de base et combine-les pour en découvrir de nouveaux, inventés par les modèles de l'<strong>AI Horde</strong>.</p>" +
     "<h3>Comment jouer</h3>" +
     "<ul>" +
-    "<li>Glisse un élément sur un autre pour les mélanger.</li>" +
-    "<li>L'IA décide du résultat — chaque combinaison peut créer un élément inédit.</li>" +
+    "<li>Glisse un élément sur un autre pour les mélanger, ou clique sur plusieurs éléments (jusqu'à 10) puis sur « Combiner ».</li>" +
+    "<li>L'IA répond avec un ou plusieurs nouveaux éléments — chaque combinaison peut créer plusieurs découvertes.</li>" +
     "<li>Clique sur un élément de la liste à droite pour le remettre sur le plateau.</li>" +
     "<li>Ta progression est sauvegardée automatiquement.</li>" +
     "</ul>" +
@@ -571,6 +641,11 @@ modalBackdropEl.addEventListener("click", (event) => {
 });
 document.getElementById("modelsBtn").addEventListener("click", showModels);
 searchEl.addEventListener("input", () => renderSidebar(searchEl.value));
+combineBtnEl.addEventListener("click", () => {
+  const chips = state.chips.filter((c) => selection.has(c.id));
+  clearSelection();
+  if (chips.length >= 2) combineChips(chips);
+});
 
 document.getElementById("clearBtn").addEventListener("click", () => {
   Array.from(state.chips).forEach(removeChip);
