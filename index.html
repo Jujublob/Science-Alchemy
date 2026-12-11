@@ -1,1 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Science Alchemy : combine des éléments pour en découvrir de nouveaux grâce aux modèles de l'AI Horde.">
+  <title>⚗️ Science Alchemy</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚗️</text></svg>">
+</head>
+<body>
+  <header id="topbar">
+    <div class="logo">⚗️ <span>Science <em>Alchemy</em></span></div>
+    <div id="progress" title="Éléments découverts">
+      <span id="progressCount">0</span>
+      <span class="progress-label">éléments découverts</span>
+    </div>
+    <div class="topbar-actions">
+      <button id="modelsBtn" class="btn ghost" title="Voir les modèles utilisés">🧠 Modèles</button>
+      <button id="clearBtn" class="btn ghost" title="Vider le plateau">🧹 Nettoyer</button>
+      <button id="resetBtn" class="btn ghost danger" title="Repartir de zéro">↺ Réinitialiser</button>
+    </div>
+  </header>
 
+  <main>
+    <div id="board" aria-label="Plateau de jeu">
+      <div id="hint" class="hint">Glisse un élément sur un autre pour les combiner ✨</div>
+    </div>
+
+    <aside id="sidebar">
+      <div class="sidebar-head">
+        <h2>Éléments</h2>
+        <input id="search" type="search" placeholder="Rechercher…" autocomplete="off">
+      </div>
+      <div id="elementList" class="element-list"></div>
+    </aside>
+  </main>
+
+  <div id="toastWrap" aria-live="polite"></div>
+
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div id="modalContent"></div>
+      <button id="modalClose" class="btn primary">Compris !</button>
+    </div>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
