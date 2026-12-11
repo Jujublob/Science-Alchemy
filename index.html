@@ -690,7 +690,7 @@ const API_BASE = "https://aihorde.net/api/v2";
 const CLIENT_AGENT = "ScienceAlchemy:1.1:Jujublob";
 const ANON_KEY = "0000000000";
 
-const DB_URL = "";
+const DB_URL = "https://textdb.dev/api/data/9d10c54a-f564-483d-bad5-3d9e8601d76b";
 const PARAM_KEY = "science-alchemy-param-v1";
 const SAVE_KEY = "science-alchemy-save-v4";
 
@@ -1049,45 +1049,67 @@ function dbBase() {
   return DB_URL ? String(DB_URL).replace(/\/+$/, "") : "";
 }
 
+let sharedBlobCache = null;
+let sharedBlobFetchedAt = 0;
+
+async function getSharedBlob(force) {
+  if (!force && sharedBlobCache && Date.now() - sharedBlobFetchedAt < 60000) {
+    return sharedBlobCache;
+  }
+  const res = await fetch(DB_URL);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  const raw = (await res.text()).trim();
+  let blob = {};
+  if (raw) {
+    try {
+      blob = JSON.parse(raw);
+    } catch (err) {
+      blob = {};
+    }
+  }
+  if (!blob || typeof blob !== "object" || Array.isArray(blob)) blob = {};
+  sharedBlobCache = blob;
+  sharedBlobFetchedAt = Date.now();
+  return blob;
+}
+
 async function lookupSharedDB(key) {
-  const base = dbBase();
-  if (!base) return null;
+  if (!DB_URL) return null;
   try {
-    const res = await fetch(base + "/combos/" + encodeURIComponent(key) + ".json");
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data ? normalizeCombo(data) : null;
+    const blob = await getSharedBlob(false);
+    return blob[key] ? normalizeCombo(blob[key]) : null;
   } catch (err) {
     return null;
   }
 }
 
 async function publishToSharedDB(key, combo) {
-  const base = dbBase();
-  if (!base) return false;
+  if (!DB_URL) return false;
   try {
-    const res = await fetch(base + "/combos/" + encodeURIComponent(key) + ".json", {
-      method: "PUT",
+    const blob = await getSharedBlob(true);
+    blob[key] = combo;
+    const res = await fetch(DB_URL, {
+      method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(combo)
+      body: JSON.stringify(blob)
     });
-    return res.ok;
+    if (!res.ok) return false;
+    sharedBlobCache = blob;
+    sharedBlobFetchedAt = Date.now();
+    return true;
   } catch (err) {
     return false;
   }
 }
 
 async function loadSharedDB() {
-  const base = dbBase();
-  if (!base) return 0;
+  if (!DB_URL) return 0;
   try {
-    const res = await fetch(base + "/combos.json");
-    if (!res.ok) return 0;
-    const data = await res.json();
-    if (!data || typeof data !== "object") return 0;
+    const blob = await getSharedBlob(true);
     let added = 0;
-    Object.keys(data).forEach((key) => {
-      const combo = normalizeCombo(data[key]);
+    Object.keys(blob).forEach((key) => {
+      if (key === "_info") return;
+      const combo = normalizeCombo(blob[key]);
       if (!combo) return;
       if (!state.combos.has(key)) {
         state.combos.set(key, combo);
