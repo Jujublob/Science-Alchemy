@@ -3,37 +3,37 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Science Alchemy : combine des éléments pour en découvrir de nouveaux grâce aux modèles de l'AI Horde.">
-  <title>⚗️ Science Alchemy</title>
+  <meta name="description" content="Science Alchemy : un carnet de combinaisons où chaque mélange d'éléments est inventé par un modèle de l'AI Horde.">
+  <title>Science Alchemy — carnet de combinaisons</title>
   <link rel="stylesheet" href="style.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚗️</text></svg>">
 </head>
 <body>
-  <header id="topbar">
-    <div class="logo">⚗️ <span>Science <em>Alchemy</em></span></div>
-    <div id="progress" title="Éléments découverts">
-      <span id="progressCount">0</span>
-      <span class="progress-label">éléments découverts</span>
+  <header id="masthead">
+    <div class="masthead-title">
+      <h1>Science Alchemy</h1>
+      <p class="tagline">Carnet de combinaisons — chaque mélange est inventé par un modèle de l'AI Horde.</p>
     </div>
-    <div class="topbar-actions">
-      <button id="modelsBtn" class="btn ghost" title="Voir les modèles utilisés">🧠 Modèles</button>
-      <button id="clearBtn" class="btn ghost" title="Vider le plateau">🧹 Nettoyer</button>
-      <button id="resetBtn" class="btn ghost danger" title="Repartir de zéro">↺ Réinitialiser</button>
+    <div class="masthead-actions">
+      <span id="progress"><strong id="progressCount">0</strong>&nbsp;éléments au carnet</span>
+      <button id="modelsBtn" class="btn" type="button">Modèles</button>
+      <button id="clearBtn" class="btn" type="button">Vider le plateau</button>
+      <button id="resetBtn" class="btn danger" type="button">Recommencer</button>
     </div>
   </header>
 
   <main>
-    <div id="board" aria-label="Plateau de jeu">
-      <div id="hint" class="hint">Glisse un élément sur un autre pour les combiner ✨</div>
-    </div>
-
-    <aside id="sidebar">
-      <div class="sidebar-head">
-        <h2>Éléments</h2>
-        <input id="search" type="search" placeholder="Rechercher…" autocomplete="off">
+    <aside id="index">
+      <div class="index-head">
+        <h2>Index des éléments</h2>
+        <input id="search" type="search" placeholder="Chercher un élément…" autocomplete="off">
       </div>
-      <div id="elementList" class="element-list"></div>
+      <div id="elementList"></div>
     </aside>
+
+    <div id="board" aria-label="Plateau de combinaisons">
+      <p id="hint" class="hint">Glisse un élément sur un autre — ou clique sur plusieurs, puis « Combiner ».</p>
+    </div>
   </main>
 
   <div id="toastWrap" aria-live="polite"></div>
@@ -41,7 +41,7 @@
   <div id="modalBackdrop" class="modal-backdrop hidden">
     <div class="modal" role="dialog" aria-modal="true">
       <div id="modalContent"></div>
-      <button id="modalClose" class="btn primary">Compris !</button>
+      <button id="modalClose" class="btn solid" type="button">C'est parti</button>
     </div>
   </div>
 

@@ -1,32 +1,33 @@
-# ⚗️ Science Alchemy
+# Science Alchemy — carnet de combinaisons
 
-Site de type *Infinite Craft* / *Little Alchemy* : on part de 4 éléments de base (Eau, Feu, Terre, Air) et on les glisse l'un sur l'autre pour en créer de nouveaux. Chaque combinaison est inventée par un modèle de l'[AI Horde](https://aihorde.net), appelé directement depuis le navigateur — aucun backend, aucune clé d'API payante (clé anonyme de l'AI Horde).
+Un jeu d'alchimie en page unique : on part de quatre éléments (Eau, Feu, Terre, Air), on les mélange, et un modèle de l'[AI Horde](https://aihorde.net) invente ce qui sort du creuset. Aucun backend, aucune clé payante — l'appel se fait depuis le navigateur avec la clé anonyme de l'AI Horde.
 
 ## Jouer
 
-Ouvrez `index.html` (ou déployez le dossier tel quel sur GitHub Pages / Netlify / n'importe quel hébergeur statique) et c'est parti :
+- **Glisser-déposer** un élément sur un autre pour les mélanger.
+- Ou **cliquer sur plusieurs éléments** (jusqu'à dix) puis « Combiner ».
+- L'IA répond toujours par **un ou plusieurs noms d'éléments séparés par `|`** — chaque nom devient un élément du carnet. Les modèles sont priés d'inventer plutôt que de répondre « ça n'existe pas » ; si l'un refuse, un autre prend le relais, et en dernier recours un nom de secours est fabriqué localement (« Fusion d'argile et de feu »).
+- Cliquer un élément de l'index le remet sur le plateau. Tout est sauvegardé dans le navigateur (localStorage).
 
-- **Glisser-déposer** un élément sur un autre → l'IA décide du résultat.
-- **Clic** sur plusieurs éléments (jusqu'à 10) puis bouton **⚗️ Combiner** → combinaison multi-éléments.
-- L'IA répond avec **un ou plusieurs noms d'éléments séparés par le symbole `|`** — chaque nom devient un élément du jeu (les noms identiques aux éléments combinés sont ignorés).
-- **Clic** sur un élément de la liste à droite → le remettre sur le plateau.
-- Barre de recherche, compteur de découvertes, sauvegarde automatique dans le navigateur (localStorage).
+## Fiabilité des noms
 
-## Sélection des modèles
+Les réponses des modèles sont filtrées : sont écartés les fragments de prompt (« Output Rule 3 », « Attendue… »), les mots interdits (« aucun », « impossible »…), les noms avec chiffres, parenthèses ou symboles, les doublons et les noms identiques aux ingrédients. Une réponse vide ou refusée fait retenter un autre modèle.
 
-À chaque combinaison, le jeu tire un modèle au hasard avec des **probabilités pondérées** :
+## Tirage des modèles
 
-| Rang | Type de modèles | Poids |
-|------|-----------------|-------|
+| Rang | Type | Poids |
+|------|------|-------|
 | S | Gros modèles scientifiques (Qwen 35B, Cydonia 24B, MeroMero 26B…) | 10 |
-| A | Intermédiaires fiables (Apertus 8B, Gemma 4 E4B) | 5 |
+| A | Intermédiaires (Apertus 8B, Gemma 4 E4B) | 5 |
 | B | Orientés narration (Lunaris, Stheno…) | 2 |
-| C | Très petits modèles (0.6B – 3B) | 0.4 |
+| C | Très petits (0,6B – 3B) | 0,4 |
 
-Le tirage interroge d'abord [`/api/v2/status/text/models`](https://aihorde.net/api/v2/status/text/models) pour connaître les workers en ligne : un modèle tiré mais hors ligne est mis de côté et le tirage est relancé (jusqu'à 4 essais par combinaison). Le modèle qui a répondu est affiché dans la notification de résultat.
+Le tirage interroge d'abord `/api/v2/status/text/models` : un modèle hors ligne est écarté et le tirage relancé (jusqu'à 4 essais). Le modèle qui a répondu est affiché dans la notification.
 
 ## Fichiers
 
 - `index.html` — structure de la page
-- `style.css` — thème sombre « laboratoire »
-- `app.js` — logique du jeu, client AI Horde (génération asynchrone + polling) et tirage pondéré des modèles
+- `style.css` — habillage « carnet de laboratoire » : papier, encre, vert mousse en couleur principale, terre brûlée en accent
+- `app.js` — logique du jeu, client AI Horde (génération asynchrone + polling), filtrage des réponses et tirage pondéré
+
+Déployable tel quel sur GitHub Pages, Netlify ou tout hébergeur statique.

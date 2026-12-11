@@ -29,21 +29,21 @@ const MODEL_POOL = [
 ];
 
 const BASE_ELEMENTS = ["Eau", "Feu", "Terre", "Air"];
+const MAX_COMBINE = 10;
+const SAVE_KEY = "science-alchemy-save-v3";
+
+const NOTHING_WORDS = new Set(["rien", "aucun", "aucune", "nothing", "impossible", "echec", "inconnu", "inexistante", "inexistant"]);
+const JUNK_RE = /(output|input|rule|r[èe]gles?\b|[ée]l[ée]ments?\b|combin|combinais|r[ée]sultat|exemples?|r[ée]pond|instruct|format|attend|expect|aucun|nothing|none\b|inconnu|exist|impossib|symbole|nouvel|[ée]tapes?\b|erreur|invalide|system|assistant|suppl|annexe|index\b|liste\b)/i;
 
 const EMOJI_RULES = [
   [/(eau|mer$|oc[ée]an|lagon|rivi|fleuve|lac|pluie|neige|glace|brume|brouillard|boue|gel)/i, "\uD83D\uDCA7"],
-  [/(feu|flamme|braise|incendie|volcan|lave|magma|soleil|[ée]toile|laser|explos|cendr)/i, "\uD83D\uDD25"],
-  [/(air|vent|orage|[ée]clair|temp[êe]te|nuage|atmosph|cyclone|brise|tornade)/i, "\uD83D\uDCA8"],
-  [/(terre|pierre|roche|sable|min[ée]ra|montagne|argile|cristal|diamant|m[ée]tal|acier|fer\b|cuivre|or\b|argent|plomb|uranium|sel\b|tissu|corde)/i, "\uD83E\uDEA8"],
-  [/(vie|plante|arbre|fleur|for[êe]t|herbe|mousse|graine|feuille|algue|champignon|spore|bact[ée]rie|virus|cellule|ADN|animal|b[êe]te|insecte|poisson|oiseau|dinosaure|humain|homme|femme|enfant|œuf|lait|viande|fruit|l[ée]gume|bl[ée]|bois|papier|livre)/i, "\uD83C\uDF3F"],
+  [/(feu|flamme|braise|incendie|volcan|lave|magma|soleil|[ée]toile|laser|explos|cendr|foudre|[ée]clair)/i, "\uD83D\uDD25"],
+  [/(air|vent|orage|temp[êe]te|nuage|atmosph|cyclone|brise|tornade)/i, "\uD83D\uDCA8"],
+  [/(terre|pierre|roche|sable|min[ée]ra|montagne|argile|cristal|diamant|m[ée]tal|acier|fer\b|cuivre|or\b|argent|plomb|uranium|sel\b|tissu|corde|brique|ciment|mur\b|b[âa]timent|vase|s[ée]diment)/i, "\uD83E\uDEA8"],
+  [/(vie|plante|arbre|fleur|for[êe]t|herbe|mousse|graine|feuille|algue|champignon|spore|bact[ée]rie|virus|cellule|ADN|animal|b[êe]te|insecte|poisson|oiseau|dinosaure|humain|homme|femme|enfant|œuf|lait|viande|fruit|l[ée]gume|bl[ée]|bois|papier|livre|terreau|sol\b|fertile)/i, "\uD83C\uDF3F"],
   [/(machine|moteur|robot|[ée]lectric|circuit|ordinateur|techno|usine|avion|voiture|train|fus[ée]e|satellite|batterie|aimant|turbine|verre|outil)/i, "\u2699\uFE0F"],
   [/(esprit|r[êe]ve|pens[ée]e|id[ée]e|savoir|science|connaissance|magie|fant[ôo]me|dieu|temps|espace|univers|galaxie|trou noir|quantique|atome|mol[ée]cule|[ée]nergie)/i, "\u2728"]
 ];
-
-const SAVE_KEY = "science-alchemy-save-v2";
-
-const MAX_COMBINE = 10;
-const NOTHING_WORDS = new Set(["rien", "aucun", "aucune", "nothing", "impossible", "echec"]);
 
 const state = {
   discovered: new Map(),
@@ -57,11 +57,6 @@ let onlineModels = null;
 let onlineModelsFetchedAt = 0;
 
 const boardEl = document.getElementById("board");
-const combineBtnEl = document.createElement("button");
-combineBtnEl.id = "combineBtn";
-combineBtnEl.className = "combine-btn hidden";
-combineBtnEl.textContent = "⚗️ Combiner";
-boardEl.appendChild(combineBtnEl);
 const hintEl = document.getElementById("hint");
 const listEl = document.getElementById("elementList");
 const searchEl = document.getElementById("search");
@@ -70,6 +65,12 @@ const toastWrapEl = document.getElementById("toastWrap");
 const modalBackdropEl = document.getElementById("modalBackdrop");
 const modalContentEl = document.getElementById("modalContent");
 const modalCloseEl = document.getElementById("modalClose");
+
+const combineBarEl = document.createElement("button");
+combineBarEl.id = "combineBar";
+combineBarEl.className = "combine-bar hidden";
+combineBarEl.type = "button";
+boardEl.appendChild(combineBarEl);
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -144,12 +145,11 @@ function pickModel(excludeNames) {
 function buildPrompt(names) {
   return [
     "### Instruction",
-    "Tu es le moteur d'un jeu d'alchimie scientifique. On combine plusieurs éléments ensemble.",
+    "Tu es le moteur d'un jeu d'alchimie. On combine des éléments ; il en résulte TOUJOURS au moins un nouvel élément.",
     "Éléments combinés : " + names.join(" | "),
-    "La combinaison produit UN ou PLUSIEURS nouveaux éléments.",
-    "Réponds UNIQUEMENT par le ou les noms des éléments obtenus, séparés par le symbole | (exemple : Vapeur | Énergie).",
-    "Noms courts et concrets (1 à 3 mots chacun), sans phrase, sans explication, sans ponctuation.",
-    "Si la combinaison ne produit rien d'intéressant, réponds exactement : RIEN",
+    "La combinaison peut paraître improbable : invente quand même le ou les éléments obtenus (un matériau, un phénomène, un objet, une métaphore concrète). Ne réponds JAMAIS que cela n'existe pas, ne réponds jamais RIEN.",
+    "Réponds UNIQUEMENT par le ou les noms obtenus, séparés par le symbole | (exemple : Vapeur | Cendre).",
+    "Noms courts et concrets : 1 à 3 mots chacun, sans phrase, sans numérotation, sans explication.",
     "",
     "### Réponse"
   ].join("\n");
@@ -169,7 +169,7 @@ async function requestHorde(model, prompt) {
       params: {
         max_length: 100,
         max_context_length: 400,
-        temperature: 0.6,
+        temperature: 0.7,
         top_p: 0.95,
         rep_pen: 1.1
       }
@@ -216,12 +216,25 @@ function extractResultText(raw) {
   const colonIndex = text.lastIndexOf(":");
   if (colonIndex !== -1 && colonIndex < text.length - 1) text = text.slice(colonIndex + 1);
   text = text
-    .replace(/^[\s"'«»\-*–—•]+/, "")
+    .replace(/^[\s"'«»\-*–—•=>]+/, "")
     .replace(/[\s"'«»\-.•]+$/, "")
     .trim();
   if (!text) return null;
   if (text.length > 200) text = text.slice(0, 200).trim();
   return text;
+}
+
+function cleanCandidate(part) {
+  const name = part
+    .trim()
+    .replace(/^[\s"'«»\-*•]+/, "")
+    .replace(/[\s"'«»\-.•]+$/, "")
+    .trim();
+  if (name.length < 2 || name.length > 40) return null;
+  if (!/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’ -]*$/.test(name)) return null;
+  if (name.split(/\s+/).length > 3) return null;
+  if (JUNK_RE.test(name)) return null;
+  return name;
 }
 
 function parseResults(raw, inputs) {
@@ -231,10 +244,10 @@ function parseResults(raw, inputs) {
   const inputNorms = new Set(inputs.map(normalizeName));
   const seen = new Set();
   const results = [];
-  const parts = text.split(/[|,;·•]+/);
+  const parts = text.split(/\||,|;|·|•|\+| et /i);
   for (const part of parts) {
-    const name = part.trim().replace(/^[\s"'«»\-*]+/, "").replace(/[\s"'«»\-.]+$/, "").trim();
-    if (!name || name.length > 40) continue;
+    const name = cleanCandidate(part);
+    if (!name) continue;
     const norm = normalizeName(name);
     if (!norm || NOTHING_WORDS.has(norm) || inputNorms.has(norm) || seen.has(norm)) continue;
     seen.add(norm);
@@ -244,14 +257,23 @@ function parseResults(raw, inputs) {
   return results.length ? results : null;
 }
 
-function parseResult(raw, a, b) {
-  const text = extractResultName(raw);
-  if (!text) return null;
-  const norm = normalizeName(text);
-  const nothingWords = new Set(["rien", "aucun", "aucune", "nothing", "impossible", "echec"]);
-  if (nothingWords.has(norm)) return null;
-  if (norm === normalizeName(a) || norm === normalizeName(b)) return null;
-  return text.charAt(0).toUpperCase() + text.slice(1);
+function elision(word) {
+  return /^[aeioûyéèêà]/.test(word) ? "d'" + word : "de " + word;
+}
+
+function fallbackName(names) {
+  const distinct = [];
+  names.forEach((n) => {
+    const norm = normalizeName(n);
+    if (!distinct.some((d) => normalizeName(d) === norm)) distinct.push(n);
+  });
+  const lower = distinct.map((d) => d.toLowerCase());
+  if (lower.length === 1) {
+    const word = "Essence " + elision(lower[0]);
+    return word.charAt(0).toUpperCase() + word.slice(1);
+  }
+  const word = "Fusion " + elision(lower[0]) + " et " + elision(lower[1]);
+  return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
 async function generateCombination(names, onModelPicked) {
@@ -263,12 +285,20 @@ async function generateCombination(names, onModelPicked) {
     if (onModelPicked) onModelPicked(model);
     try {
       const answer = await requestHorde(model, buildPrompt(names));
-      return { results: parseResults(answer.text, names), model: answer.model };
+      const results = parseResults(answer.text, names);
+      if (results && results.length) {
+        return { results: results, model: answer.model };
+      }
+      lastError = new Error("REFUS");
+      exclude.add(model.name);
     } catch (err) {
       lastError = err;
       exclude.add(model.name);
       if (String(err.message) === "TEMPS_DEPASSE") break;
     }
+  }
+  if (lastError && String(lastError.message) === "REFUS") {
+    return { results: [fallbackName(names)], model: "secours local" };
   }
   throw lastError || new Error("ECHEC_GENERATION");
 }
@@ -308,28 +338,29 @@ function renderSidebar(filter) {
   listEl.innerHTML = "";
   const names = Array.from(state.discovered.keys()).sort((a, b) => a.localeCompare(b, "fr"));
   const recent = new Set(state.recentDiscoveries);
-  for (const name of names) {
-    if (filter && !normalizeName(name).includes(normalizeName(filter))) continue;
+  names.forEach((name, i) => {
+    if (filter && !normalizeName(name).includes(normalizeName(filter))) return;
     const item = document.createElement("div");
-    item.className = "element-item" + (recent.has(name) ? " new" : "");
+    item.className = "entry" + (recent.has(name) ? " fresh" : "");
     const meta = state.discovered.get(name);
-    if (meta && meta.recipe) item.title = meta.recipe[0] + " + " + meta.recipe[1];
-    const emoji = document.createElement("span");
-    emoji.textContent = emojiFor(name);
+    if (meta && meta.recipe) item.title = meta.recipe.join(" + ");
+    const num = document.createElement("span");
+    num.className = "entry-num";
+    num.textContent = String(i + 1).padStart(2, "0");
     const label = document.createElement("span");
-    label.className = "element-name";
+    label.className = "entry-name";
     label.textContent = name;
-    item.appendChild(emoji);
+    item.appendChild(num);
     item.appendChild(label);
     item.addEventListener("click", () => spawnFromSidebar(name));
     listEl.appendChild(item);
-  }
+  });
 }
 
 function spawnFromSidebar(name) {
   const rect = boardEl.getBoundingClientRect();
-  const x = Math.max(8, rect.width * (0.2 + Math.random() * 0.6) - 60);
-  const y = Math.max(8, rect.height * (0.2 + Math.random() * 0.6) - 20);
+  const x = Math.max(12, rect.width * (0.2 + Math.random() * 0.6) - 60);
+  const y = Math.max(12, rect.height * (0.2 + Math.random() * 0.6) - 20);
   addChip(name, x, y, true);
   hideHint();
   save();
@@ -341,22 +372,26 @@ function addChip(name, x, y, animate) {
     name: name,
     x: x,
     y: y,
-    el: document.createElement("div")
+    el: document.createElement("div"),
+    box: document.createElement("div")
   };
-  chip.el.className = "chip" + (animate ? " spawn" : "");
+  chip.el.className = "chip";
   chip.el.dataset.id = chip.id;
+  chip.box.className = "chip-box" + (animate ? " spawn" : "");
+  chip.box.style.setProperty("--tilt", (Math.random() * 2.4 - 1.2).toFixed(2) + "deg");
   const emoji = document.createElement("span");
   emoji.className = "emoji";
   emoji.textContent = emojiFor(name);
   const label = document.createElement("span");
   label.className = "label";
   label.textContent = name;
-  chip.el.appendChild(emoji);
-  chip.el.appendChild(label);
-  if (state.recentDiscoveries.includes(name)) chip.el.classList.add("first-discovery");
-  setChipPosition(chip, x, y);
+  chip.box.appendChild(emoji);
+  chip.box.appendChild(label);
+  if (state.recentDiscoveries.includes(name)) chip.box.classList.add("fresh");
+  chip.el.appendChild(chip.box);
   boardEl.appendChild(chip.el);
   state.chips.push(chip);
+  setChipPosition(chip, x, y);
   return chip;
 }
 
@@ -364,17 +399,20 @@ function setChipPosition(chip, x, y) {
   const rect = boardEl.getBoundingClientRect();
   const w = chip.el.offsetWidth || 120;
   const h = chip.el.offsetHeight || 44;
-  chip.x = Math.min(Math.max(4, x), Math.max(4, rect.width - w - 4));
-  chip.y = Math.min(Math.max(4, y), Math.max(4, rect.height - h - 4));
-  chip.el.style.left = chip.x + "px";
-  chip.el.style.top = chip.y + "px";
+  chip.x = Math.min(Math.max(6, x), Math.max(6, rect.width - w - 6));
+  chip.y = Math.min(Math.max(6, y), Math.max(6, rect.height - h - 6));
+  chip.el.style.transform = "translate(" + chip.x + "px, " + chip.y + "px)";
 }
 
 function removeChip(chip) {
   chip.el.remove();
   state.chips = state.chips.filter((c) => c !== chip);
   selection.delete(chip.id);
-  updateCombineBtn();
+  updateCombineBar();
+}
+
+function hideHint() {
+  hintEl.classList.add("hidden");
 }
 
 const selection = new Set();
@@ -382,41 +420,37 @@ const selection = new Set();
 function toggleSelect(chip) {
   if (selection.has(chip.id)) {
     selection.delete(chip.id);
-    chip.el.classList.remove("selected");
+    chip.box.classList.remove("selected");
   } else {
     if (selection.size >= MAX_COMBINE) {
-      showToast("⚠️ Maximum " + MAX_COMBINE + " éléments par combinaison.", "error");
+      showToast("Dix éléments maximum par combinaison.", "error");
       return;
     }
     selection.add(chip.id);
-    chip.el.classList.add("selected");
+    chip.box.classList.add("selected");
   }
-  updateCombineBtn();
+  updateCombineBar();
 }
 
 function clearSelection() {
   selection.clear();
-  state.chips.forEach((c) => c.el.classList.remove("selected"));
-  updateCombineBtn();
+  state.chips.forEach((c) => c.box.classList.remove("selected"));
+  updateCombineBar();
 }
 
-function updateCombineBtn() {
-  const btn = document.getElementById("combineBtn");
-  if (!btn) return;
+function updateCombineBar() {
   const count = selection.size;
   if (count >= 2) {
-    btn.textContent = "⚗️ Combiner (" + count + ")";
-    btn.classList.remove("hidden");
+    combineBarEl.textContent = "Combiner " + count + " éléments";
+    combineBarEl.classList.remove("hidden");
   } else {
-    btn.classList.add("hidden");
+    combineBarEl.classList.add("hidden");
   }
 }
 
-function hideHint() {
-  hintEl.classList.add("hidden");
-}
-
 let drag = null;
+let moveFrame = 0;
+let lastPointerEvent = null;
 
 boardEl.addEventListener("pointerdown", (event) => {
   const chipEl = event.target.closest(".chip");
@@ -424,39 +458,43 @@ boardEl.addEventListener("pointerdown", (event) => {
   const chip = state.chips.find((c) => c.id === Number(chipEl.dataset.id));
   if (!chip) return;
   event.preventDefault();
+  const rect = boardEl.getBoundingClientRect();
   drag = {
     chip: chip,
-    offsetX: event.clientX - chip.x,
-    offsetY: event.clientY - chip.y,
+    offsetX: event.clientX - rect.left - chip.x,
+    offsetY: event.clientY - rect.top - chip.y,
     moved: false
   };
-  chipEl.classList.add("dragging");
+  chip.box.classList.add("dragging");
   chipEl.setPointerCapture(event.pointerId);
 });
 
 document.addEventListener("pointermove", (event) => {
   if (!drag) return;
   drag.moved = true;
-  const rect = boardEl.getBoundingClientRect();
-  setChipPosition(
-    drag.chip,
-    event.clientX - rect.left - drag.offsetX,
-    event.clientY - rect.top - drag.offsetY
-  );
-  const target = findDropTarget(event);
-  state.chips.forEach((c) => {
-    if (c !== drag.chip) c.el.classList.remove("drop-target");
+  lastPointerEvent = event;
+  if (moveFrame) return;
+  moveFrame = requestAnimationFrame(() => {
+    moveFrame = 0;
+    if (!drag || !lastPointerEvent) return;
+    const ev = lastPointerEvent;
+    const rect = boardEl.getBoundingClientRect();
+    setChipPosition(drag.chip, ev.clientX - rect.left - drag.offsetX, ev.clientY - rect.top - drag.offsetY);
+    const target = findDropTarget(ev);
+    state.chips.forEach((c) => {
+      if (c !== drag.chip) c.box.classList.remove("drop-target");
+    });
+    if (target) target.box.classList.add("drop-target");
   });
-  if (target) target.el.classList.add("drop-target");
 });
 
 document.addEventListener("pointerup", (event) => {
   if (!drag) return;
   const chip = drag.chip;
-  chip.el.classList.remove("dragging");
+  chip.box.classList.remove("dragging");
   const moved = drag.moved;
   const target = moved ? findDropTarget(event) : null;
-  state.chips.forEach((c) => c.el.classList.remove("drop-target"));
+  state.chips.forEach((c) => c.box.classList.remove("drop-target"));
   drag = null;
   if (!moved) {
     toggleSelect(chip);
@@ -466,12 +504,17 @@ document.addEventListener("pointerup", (event) => {
   combineChips([chip, target]);
 });
 
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") clearSelection();
+});
+
 function findDropTarget(event) {
   const dragged = drag ? drag.chip : null;
   const elements = document.elementsFromPoint(event.clientX, event.clientY);
   for (const el of elements) {
-    if (!el.classList || !el.classList.contains("chip")) continue;
-    const candidate = state.chips.find((c) => c.id === Number(el.dataset.id));
+    const chipEl = el.closest ? el.closest(".chip") : null;
+    if (!chipEl) continue;
+    const candidate = state.chips.find((c) => c.id === Number(chipEl.dataset.id));
     if (candidate && candidate !== dragged) return candidate;
   }
   return null;
@@ -485,15 +528,7 @@ async function combineChips(chips) {
   const midY = avg((c) => c.y);
 
   if (state.combos.has(key)) {
-    const known = state.combos.get(key);
-    if (known === null) {
-      chips.forEach((c) => c.el.classList.add("shake"));
-      setTimeout(() => chips.forEach((c) => c.el.classList.remove("shake")), 450);
-      showToast("\uD83D\uDCA7 " + names.join(" + ") + " ne donne rien…");
-      return;
-    }
-    chips.forEach(removeChip);
-    applyResults(known, { model: null }, midX, midY);
+    applyResults(state.combos.get(key), { model: null }, midX, midY);
     save();
     return;
   }
@@ -506,38 +541,32 @@ async function combineChips(chips) {
       brew.querySelector(".model").textContent = m.name;
     });
     state.combos.set(key, answer.results);
-    const newNames = answer.results
-      ? answer.results.filter((r) => !state.discovered.has(r))
-      : [];
-    if (answer.results) {
-      answer.results.forEach((r) => state.discovered.set(r, { recipe: names }));
-      if (newNames.length) {
-        state.recentDiscoveries = newNames.concat(state.recentDiscoveries).slice(0, 8);
-      }
+    const fresh = answer.results.filter((r) => !state.discovered.has(r));
+    answer.results.forEach((r) => state.discovered.set(r, { recipe: names }));
+    if (fresh.length) {
+      state.recentDiscoveries = fresh.concat(state.recentDiscoveries).slice(0, 8);
     }
     removeBrew(brew);
-    applyResults(answer.results, { model: answer.model, newNames: newNames }, midX, midY);
+    applyResults(answer.results, { model: answer.model, fresh: fresh }, midX, midY);
     updateProgress();
     renderSidebar(searchEl.value);
     save();
   } catch (err) {
     removeBrew(brew);
     chips.forEach((c) => addChip(c.name, c.x, c.y, true));
-    showToast("\u26A0\uFE0F " + errorMessage(err), "error");
+    showToast(errorMessage(err), "error");
   }
 }
 
 function applyResults(results, info, x, y) {
-  if (!results) {
-    showToast("\uD83D\uDCA7 Cette combinaison ne donne rien…");
-    return;
-  }
+  if (!results || !results.length) return;
   results.forEach((name, i) => {
-    addChip(name, x + (i - (results.length - 1) / 2) * 30, y + (i % 2) * 50, true);
+    const chip = addChip(name, x + (i - (results.length - 1) / 2) * 36, y + (i % 2) * 54, true);
+    if (info.fresh && info.fresh.includes(name)) chip.box.classList.add("fresh");
   });
   hideHint();
-  if (info.newNames && info.newNames.length) {
-    showToast("\uD83C\uDF89 Découverte : " + info.newNames.join(", ") + " !", "discovery", info.model);
+  if (info.fresh && info.fresh.length) {
+    showToast("Nouveau : " + info.fresh.join(", "), "discovery", info.model);
   } else if (info.model) {
     showToast(emojiFor(results[0]) + " " + results.join(" | "), "success", info.model);
   }
@@ -546,9 +575,9 @@ function applyResults(results, info, x, y) {
 function createBrew(x, y) {
   const brew = document.createElement("div");
   brew.className = "brew";
-  brew.innerHTML = '<span class="bubble">\u2697\uFE0F</span><span class="model">Choix du modèle…</span>';
-  brew.style.left = Math.max(4, x) + "px";
-  brew.style.top = Math.max(4, y) + "px";
+  brew.innerHTML = '<span class="spin">\u2733</span><span class="model">Choix du modèle…</span>';
+  brew.style.left = Math.max(6, x) + "px";
+  brew.style.top = Math.max(6, y) + "px";
   boardEl.appendChild(brew);
   return brew;
 }
@@ -559,8 +588,8 @@ function removeBrew(brew) {
 
 function errorMessage(err) {
   const code = String(err && err.message);
-  if (code === "RATE_LIMITED") return "La Horde est saturée, réessaie dans un instant.";
-  if (code === "TEMPS_DEPASSE") return "Aucun worker n'a répondu à temps, réessaie.";
+  if (code === "RATE_LIMITED") return "La Horde est saturée. Réessaie dans un instant.";
+  if (code === "TEMPS_DEPASSE") return "Aucun worker n'a répondu à temps. Réessaie.";
   return "La Horde n'a pas répondu (" + code + "). Réessaie.";
 }
 
@@ -574,7 +603,7 @@ function showToast(text, kind, model) {
   if (model) {
     const modelSpan = document.createElement("span");
     modelSpan.className = "model";
-    modelSpan.textContent = "via " + model;
+    modelSpan.textContent = model;
     toast.appendChild(modelSpan);
   }
   toastWrapEl.appendChild(toast);
@@ -592,24 +621,24 @@ function closeModal() {
 
 function showWelcome() {
   openModal(
-    '<h1>\u2697\uFE0F Science Alchemy</h1>' +
-    "<p>Partez de quatre éléments de base et combine-les pour en découvrir de nouveaux, inventés par les modèles de l'<strong>AI Horde</strong>.</p>" +
+    "<h1>Science Alchemy</h1>" +
+    "<p>Deux éléments se combinent, le carnet en invente un nouveau. C'est toute la règle.</p>" +
     "<h3>Comment jouer</h3>" +
     "<ul>" +
-    "<li>Glisse un élément sur un autre pour les mélanger, ou clique sur plusieurs éléments (jusqu'à 10) puis sur « Combiner ».</li>" +
-    "<li>L'IA répond avec un ou plusieurs nouveaux éléments — chaque combinaison peut créer plusieurs découvertes.</li>" +
-    "<li>Clique sur un élément de la liste à droite pour le remettre sur le plateau.</li>" +
-    "<li>Ta progression est sauvegardée automatiquement.</li>" +
+    "<li>Glisse un élément sur un autre pour les mélanger.</li>" +
+    "<li>Ou clique sur plusieurs éléments — jusqu'à dix — puis « Combiner ».</li>" +
+    "<li>Clique un élément de l'index pour le remettre sur le plateau.</li>" +
+    "<li>Tout est sauvegardé dans ce navigateur.</li>" +
     "</ul>" +
-    "<h3>Les modèles</h3>" +
-    '<p class="muted">À chaque combinaison, un modèle est tiré au hasard avec des probabilités pondérées : les gros modèles scientifiques (rang S) sortent plus souvent que les petits (rang C). Si le modèle tiré est hors ligne, un autre est re-tiré. Clique sur « \uD83E\uDDE0 Modèles » pour voir la liste.</p>'
+    "<h3>Qui invente les éléments</h3>" +
+    "<p>Chaque mélange part sur un modèle de l'AI Horde, tiré au sort : les gros modèles scientifiques sortent plus souvent que les petits. Si le modèle tiré ne répond pas, un autre prend le relais.</p>"
   );
 }
 
 function showModels() {
   const rows = MODEL_POOL.map(
     (m) =>
-      '<tr><td><span class="rank-badge rank-' +
+      '<tr><td><span class="rank rank-' +
       m.rank.toLowerCase() +
       '">' +
       m.rank +
@@ -620,15 +649,15 @@ function showModels() {
       "</td></tr>"
   ).join("");
   openModal(
-    "<h1>\uD83E\uDDE0 Modèles de l'AI Horde</h1>" +
-    "<p>Chaque combinaison est confiée à un modèle tiré au hasard. Plus le rang est haut, plus le poids est grand :</p>" +
+    "<h1>Les modèles</h1>" +
+    "<p>Chaque combinaison part sur un modèle tiré au sort. Plus le rang est haut, plus il a de chances de sortir :</p>" +
     "<ul>" +
     "<li><strong>S</strong> — gros modèles scientifiques, poids 10</li>" +
-    "<li><strong>A</strong> — intermédiaires fiables, poids 5</li>" +
+    "<li><strong>A</strong> — intermédiaires, poids 5</li>" +
     "<li><strong>B</strong> — orientés narration, poids 2</li>" +
-    "<li><strong>C</strong> — très petits modèles, poids 0.4</li>" +
+    "<li><strong>C</strong> — très petits, poids 0,4</li>" +
     "</ul>" +
-    '<p class="muted">Un modèle hors ligne est ignoré et le tirage est relancé. L\'accès se fait gratuitement via l\'API publique de l\'AI Horde (clé anonyme).</p>' +
+    '<p class="muted">Un modèle hors ligne est écarté et le tirage est relancé. Si aucun ne répond, un nom de secours est fabriqué localement.</p>' +
     '<table class="model-table">' +
     rows +
     "</table>"
@@ -641,7 +670,7 @@ modalBackdropEl.addEventListener("click", (event) => {
 });
 document.getElementById("modelsBtn").addEventListener("click", showModels);
 searchEl.addEventListener("input", () => renderSidebar(searchEl.value));
-combineBtnEl.addEventListener("click", () => {
+combineBarEl.addEventListener("click", () => {
   const chips = state.chips.filter((c) => selection.has(c.id));
   clearSelection();
   if (chips.length >= 2) combineChips(chips);
@@ -649,11 +678,12 @@ combineBtnEl.addEventListener("click", () => {
 
 document.getElementById("clearBtn").addEventListener("click", () => {
   Array.from(state.chips).forEach(removeChip);
+  clearSelection();
   save();
 });
 
 document.getElementById("resetBtn").addEventListener("click", () => {
-  if (!confirm("Tout effacer et recommencer avec les 4 éléments de base ?")) return;
+  if (!confirm("Effacer le carnet et repartir des quatre éléments de base ?")) return;
   localStorage.removeItem(SAVE_KEY);
   location.reload();
 });
@@ -665,10 +695,10 @@ function init() {
     const cx = rect.width / 2;
     const cy = rect.height / 2;
     const offsets = [
-      [-120, -70],
-      [40, -70],
-      [-120, 30],
-      [40, 30]
+      [-130, -80],
+      [50, -80],
+      [-130, 30],
+      [50, 30]
     ];
     BASE_ELEMENTS.forEach((name, i) => {
       state.discovered.set(name, { recipe: null });
