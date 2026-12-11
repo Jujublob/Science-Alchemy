@@ -601,13 +601,13 @@ main {
   <header id="masthead">
     <div class="masthead-title">
       <h1>Science Alchemy</h1>
-      <p class="tagline">Carnet de combinaisons — chaque mélange est inventé par un modèle de l'AI Horde.</p>
+      <p class="tagline">Carnet de combinaisons — chaque mélange est inventé par un modèle d'IA</p>
     </div>
     <div class="masthead-actions">
       <span id="progress"><strong id="progressCount">0</strong>&nbsp;éléments au carnet</span>
       <button id="modelsBtn" class="btn" type="button">Modèles</button>
       <button id="exportBtn" class="btn" type="button">Exporter les mélanges</button>
-      <button id="clearBtn" class="btn" type="button">Vider le plateau</button>
+      <button id="clearBtn" class="btn" type="button">Effacer le carnet</button>
       <button id="resetBtn" class="btn danger" type="button">Recommencer</button>
     </div>
   </header>
@@ -621,7 +621,7 @@ main {
       <div id="elementList"></div>
     </aside>
 
-    <div id="board" aria-label="Plateau de combinaisons">
+    <div id="board" aria-label="Carnet de combinaisons">
       <p id="hint" class="hint">Glisse un élément sur un autre — ou clique sur plusieurs, puis « Combiner ».</p>
     </div>
   </main>
@@ -785,9 +785,11 @@ function pickModel(excludeNames) {
 function buildPrompt(names) {
   return [
     "### Instruction",
-    "Tu es le moteur d'un jeu d'alchimie. On combine des éléments ; il en résulte TOUJOURS au moins un nouvel élément.",
+    "Tu es le moteur d'un jeu de science. On combine des éléments ; il en résulte TOUJOURS au moins un nouvel élément.",
     "Éléments combinés : " + names.join(" | "),
-    "La combinaison peut paraître improbable : invente quand même le ou les éléments obtenus (un matériau, un phénomène, un objet, une métaphore concrète). Ne réponds JAMAIS que cela n'existe pas, ne réponds jamais RIEN.",
+    "Privilégie les éléments connus, mais tu peux inventé.",
+    "un élément peux tout aussi bien etre une molécule qu'un phisition connu, un téléscope, une bactérie, ou encore meme un événement.",
+    "Invente le ou les éléments obtenus (un matériau, un phénomène, un objet, une métaphore concrète). Ne réponds JAMAIS que cela n'existe pas, ne réponds jamais RIEN.",
     "Réponds UNIQUEMENT par le ou les noms obtenus, séparés par le symbole | (exemple : Vapeur | Cendre).",
     "Noms courts et concrets : 1 à 3 mots chacun, sans phrase, sans numérotation, sans explication.",
     "",
@@ -1294,7 +1296,7 @@ function exportShared() {
 function showWelcome() {
   openModal(
     "<h1>Science Alchemy</h1>" +
-    "<p>Deux éléments se combinent, le carnet en invente un nouveau. C'est toute la règle.</p>" +
+    "<p>Des éléments se combinent et le carnet en invente un nouveau.</p>" +
     "<h3>Comment jouer</h3>" +
     "<ul>" +
     "<li>Glisse un élément sur un autre pour les mélanger.</li>" +
