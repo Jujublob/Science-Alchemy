@@ -158,6 +158,37 @@ main {
   border-color: var(--moss);
 }
 
+.filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.filter-row label {
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ink-soft);
+}
+
+#paramFilter {
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  padding: 4px 6px;
+  outline: none;
+  cursor: pointer;
+}
+
+#paramFilter:focus {
+  border-color: var(--moss);
+}
+
 #elementList {
   flex: 1;
   overflow-y: auto;
@@ -182,6 +213,10 @@ main {
   font-size: 0.68rem;
   color: var(--ink-soft);
   min-width: 20px;
+}
+
+.entry-emoji {
+  font-size: 0.9rem;
 }
 
 .entry-name {
@@ -595,7 +630,7 @@ main {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Science Alchemy : un carnet de combinaisons où chaque mélange d'éléments est inventé par un modèle de l'AI Horde.">
   <title>Science Alchemy — carnet de combinaisons</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚗️</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#9879;&#65039;</text></svg>">
 </head>
 <body>
   <header id="masthead">
@@ -617,6 +652,18 @@ main {
       <div class="index-head">
         <h2>Index des éléments</h2>
         <input id="search" type="search" placeholder="Chercher un élément…" autocomplete="off">
+        <div class="filter-row">
+          <label for="paramFilter">Taille max des modèles</label>
+          <select id="paramFilter">
+            <option value="">Tous</option>
+            <option value="1">≤ 1 B</option>
+            <option value="3">≤ 3 B</option>
+            <option value="8">≤ 8 B</option>
+            <option value="16">≤ 16 B</option>
+            <option value="26">≤ 26 B</option>
+            <option value="35">≤ 35 B</option>
+          </select>
+        </div>
       </div>
       <div id="elementList"></div>
     </aside>
@@ -631,7 +678,7 @@ main {
   <div id="modalBackdrop" class="modal-backdrop hidden">
     <div class="modal" role="dialog" aria-modal="true">
       <div id="modalContent"></div>
-      <button id="modalClose" class="btn solid" type="button">C'est parti</button>
+      <button id="modalClose" class="btn solid" type="button">Fermer</button>
     </div>
   </div>
 
@@ -640,49 +687,51 @@ main {
 "use strict";
 
 const API_BASE = "https://aihorde.net/api/v2";
-const CLIENT_AGENT = "ScienceAlchemy:1.0:Jujublob";
+const CLIENT_AGENT = "ScienceAlchemy:1.1:Jujublob";
 const ANON_KEY = "0000000000";
 
+const DB_URL = "";
+const PARAM_KEY = "science-alchemy-param-v1";
+const SAVE_KEY = "science-alchemy-save-v4";
+
 const MODEL_POOL = [
-  { name: "Qwen/Qwen4-35B-A3B", rank: "S", weight: 10 },
-  { name: "koboldcpp/Qwen4-35B-A3B", rank: "S", weight: 10 },
-  { name: "Qwen/Qwen3.8-Flash-Next", rank: "S", weight: 10 },
-  { name: "koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic", rank: "S", weight: 10 },
-  { name: "koboldcpp/Cydonia-24B-v4.3-heretic-Q4_K_M", rank: "S", weight: 10 },
-  { name: "koboldcpp/Cydonia-24B-v4.3-heretic-v2.Q4_K_M", rank: "S", weight: 10 },
-  { name: "koboldcpp/Qwen3.5-35B-A3B-heretic-v2", rank: "S", weight: 10 },
-  { name: "koboldcpp/Apertus-v1.5-8B", rank: "A", weight: 5 },
-  { name: "koboldcpp/gemma-4-E4B-it", rank: "A", weight: 5 },
-  { name: "koboldcpp/Gemma-4-E4B-it-Ultra-Uncensored-Heretic", rank: "A", weight: 5 },
-  { name: "koboldcpp/L3-8B-Lunaris-v1.i1-Q4_K_M", rank: "B", weight: 2 },
-  { name: "koboldcpp/L3-8B-Stheno-v3.2", rank: "B", weight: 2 },
-  { name: "koboldcpp/L3-8B-Stheno-v3.2-Q4_K_S", rank: "B", weight: 2 },
-  { name: "koboldcpp/debug-Gemma-4-E2B-it-ARA-Abliterated.i1", rank: "B", weight: 2 },
-  { name: "koboldcpp/Llama-3.2-3B-Instruct", rank: "C", weight: 0.4 },
-  { name: "Nanbeige/Nanbeige4.3-3B", rank: "C", weight: 0.4 },
-  { name: "koboldcpp/Qwen2.5-1.5B-Instruct", rank: "C", weight: 0.4 },
-  { name: "koboldcpp/Llama-3.2-1B-Instruct", rank: "C", weight: 0.4 },
-  { name: "koboldcpp/hamzah0asadullah/Schauspieler-1B", rank: "C", weight: 0.4 },
-  { name: "koboldcpp/Qwen3-0.6B", rank: "C", weight: 0.4 },
-  { name: "koboldcpp/Qwen_Qwen3-0.6B-IQ4_XS", rank: "C", weight: 0.4 }
+  { name: "Qwen/Qwen4-35B-A3B", rank: "S" },
+  { name: "koboldcpp/Qwen4-35B-A3B", rank: "S" },
+  { name: "Qwen/Qwen3.8-Flash-Next", rank: "S" },
+  { name: "koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic", rank: "S" },
+  { name: "koboldcpp/Cydonia-24B-v4.3-heretic-Q4_K_M", rank: "S" },
+  { name: "koboldcpp/Cydonia-24B-v4.3-heretic-v2.Q4_K_M", rank: "S" },
+  { name: "koboldcpp/Qwen3.5-35B-A3B-heretic-v2", rank: "S" },
+  { name: "koboldcpp/Apertus-v1.5-8B", rank: "A" },
+  { name: "koboldcpp/gemma-4-E4B-it", rank: "A" },
+  { name: "koboldcpp/Gemma-4-E4B-it-Ultra-Uncensored-Heretic", rank: "A" },
+  { name: "koboldcpp/L3-8B-Lunaris-v1.i1-Q4_K_M", rank: "B" },
+  { name: "koboldcpp/L3-8B-Stheno-v3.2", rank: "B" },
+  { name: "koboldcpp/L3-8B-Stheno-v3.2-Q4_K_S", rank: "B" },
+  { name: "koboldcpp/debug-Gemma-4-E2B-it-ARA-Abliterated.i1", rank: "B" },
+  { name: "koboldcpp/Llama-3.2-3B-Instruct", rank: "C" },
+  { name: "Nanbeige/Nanbeige4.3-3B", rank: "C" },
+  { name: "koboldcpp/Qwen2.5-1.5B-Instruct", rank: "C" },
+  { name: "koboldcpp/Llama-3.2-1B-Instruct", rank: "C" },
+  { name: "koboldcpp/hamzah0asadullah/Schauspieler-1B", rank: "C" },
+  { name: "koboldcpp/Qwen3-0.6B", rank: "C" },
+  { name: "koboldcpp/Qwen_Qwen3-0.6B-IQ4_XS", rank: "C" }
 ];
+MODEL_POOL.forEach((m, i) => {
+  m.weight = 0.1 * (MODEL_POOL.length - i);
+});
 
 const BASE_ELEMENTS = ["Eau", "Feu", "Terre", "Air"];
+const BASE_EMOJIS = {
+  "Eau": "\uD83D\uDCA7",
+  "Feu": "\uD83D\uDD25",
+  "Terre": "\uD83E\uDEA8",
+  "Air": "\uD83D\uDCA8"
+};
 const MAX_COMBINE = 10;
-const SAVE_KEY = "science-alchemy-save-v3";
 
 const NOTHING_WORDS = new Set(["rien", "aucun", "aucune", "nothing", "impossible", "echec", "inconnu", "inexistante", "inexistant"]);
-const JUNK_RE = /(output|input|rule|r[èe]gles?\b|[ée]l[ée]ments?\b|combin|combinais|r[ée]sultat|exemples?|r[ée]pond|instruct|format|attend|expect|aucun|nothing|none\b|inconnu|exist|impossib|symbole|nouvel|[ée]tapes?\b|erreur|invalide|system|assistant|suppl|annexe|index\b|liste\b)/i;
-
-const EMOJI_RULES = [
-  [/(eau|mer$|oc[ée]an|lagon|rivi|fleuve|lac|pluie|neige|glace|brume|brouillard|boue|gel)/i, "\uD83D\uDCA7"],
-  [/(feu|flamme|braise|incendie|volcan|lave|magma|soleil|[ée]toile|laser|explos|cendr|foudre|[ée]clair)/i, "\uD83D\uDD25"],
-  [/(air|vent|orage|temp[êe]te|nuage|atmosph|cyclone|brise|tornade)/i, "\uD83D\uDCA8"],
-  [/(terre|pierre|roche|sable|min[ée]ra|montagne|argile|cristal|diamant|m[ée]tal|acier|fer\b|cuivre|or\b|argent|plomb|uranium|sel\b|tissu|corde|brique|ciment|mur\b|b[âa]timent|vase|s[ée]diment)/i, "\uD83E\uDEA8"],
-  [/(vie|plante|arbre|fleur|for[êe]t|herbe|mousse|graine|feuille|algue|champignon|spore|bact[ée]rie|virus|cellule|ADN|animal|b[êe]te|insecte|poisson|oiseau|dinosaure|humain|homme|femme|enfant|œuf|lait|viande|fruit|l[ée]gume|bl[ée]|bois|papier|livre|terreau|sol\b|fertile)/i, "\uD83C\uDF3F"],
-  [/(machine|moteur|robot|[ée]lectric|circuit|ordinateur|techno|usine|avion|voiture|train|fus[ée]e|satellite|batterie|aimant|turbine|verre|outil)/i, "\u2699\uFE0F"],
-  [/(esprit|r[êe]ve|pens[ée]e|id[ée]e|savoir|science|connaissance|magie|fant[ôo]me|dieu|temps|espace|univers|galaxie|trou noir|quantique|atome|mol[ée]cule|[ée]nergie)/i, "\u2728"]
-];
+const JUNK_RE = /(output|input|rule|r[\u00e8e]gles?\b|[\u00e9e]l[\u00e9e]ments?\b|combin|combinais|r[\u00e9e]sultat|exemples?|r[\u00e9e]pond|instruct|format|attend|expect|aucun|nothing|none\b|inconnu|exist|impossib|symbole|nouvel|[\u00e9e]tapes?\b|erreur|invalide|system|assistant|suppl|annexe|index\b|liste\b)/i;
 
 const state = {
   discovered: new Map(),
@@ -695,6 +744,9 @@ let nextChipId = 1;
 let onlineModels = null;
 let onlineModelsFetchedAt = 0;
 let sharedMergedCount = 0;
+let maxParams = null;
+
+const busyModels = new Set();
 
 const boardEl = document.getElementById("board");
 const hintEl = document.getElementById("hint");
@@ -705,6 +757,7 @@ const toastWrapEl = document.getElementById("toastWrap");
 const modalBackdropEl = document.getElementById("modalBackdrop");
 const modalContentEl = document.getElementById("modalContent");
 const modalCloseEl = document.getElementById("modalClose");
+const paramFilterEl = document.getElementById("paramFilter");
 
 const combineBarEl = document.createElement("button");
 combineBarEl.id = "combineBar";
@@ -729,11 +782,17 @@ function comboKey(names) {
   return names.map(normalizeName).sort().join("|");
 }
 
-function emojiFor(name) {
-  for (const [pattern, emoji] of EMOJI_RULES) {
-    if (pattern.test(name)) return emoji;
+function normalizeCombo(value) {
+  if (Array.isArray(value)) return { r: value, e: {} };
+  if (value && Array.isArray(value.r)) {
+    return { r: value.r, e: value.e && typeof value.e === "object" ? value.e : {} };
   }
-  return "\u2697\uFE0F";
+  return null;
+}
+
+function modelParams(name) {
+  const match = /(\d+(?:\.\d+)?)\s*B(?![a-z])/i.exec(name);
+  return match ? parseFloat(match[1]) : null;
 }
 
 function weightedPick(pool) {
@@ -768,33 +827,40 @@ async function getOnlineModels() {
   return onlineModels;
 }
 
-function poolWithout(excludeNames, online) {
-  return MODEL_POOL.filter(
-    (m) => !excludeNames.has(m.name) && (!online || online.has(m.name))
-  );
-}
-
-function pickModel(excludeNames) {
-  const online = onlineModels;
-  let pool = poolWithout(excludeNames, online);
-  if (!pool.length) pool = poolWithout(excludeNames, null);
-  if (!pool.length) pool = MODEL_POOL;
+function pickModel(failed) {
+  const build = (allowOffline) => {
+    const pool = [];
+    for (const m of MODEL_POOL) {
+      if (failed && failed.has(m.name)) continue;
+      if (busyModels.has(m.name)) continue;
+      if (onlineModels && !onlineModels.has(m.name) && !allowOffline) continue;
+      if (maxParams != null) {
+        const p = modelParams(m.name);
+        if (p == null || p > maxParams) continue;
+      }
+      pool.push(m);
+    }
+    return pool;
+  };
+  let pool = build(false);
+  if (!pool.length) pool = build(true);
+  if (!pool.length) return null;
   return weightedPick(pool);
 }
 
 function buildPrompt(names) {
-  return [
-    "### Instruction",
-    "Tu es le moteur d'un jeu de science. On combine des éléments ; il en résulte TOUJOURS au moins un nouvel élément.",
-    "Éléments combinés : " + names.join(" | "),
-    "Privilégie les éléments connus, mais tu peux inventé.",
-    "un élément peux tout aussi bien etre une molécule qu'un phisition connu, un téléscope, une bactérie, ou encore meme un événement.",
-    "Invente le ou les éléments obtenus (un matériau, un phénomène, un objet, une métaphore concrète). Ne réponds JAMAIS que cela n'existe pas, ne réponds jamais RIEN.",
-    "Réponds UNIQUEMENT par le ou les noms obtenus, séparés par le symbole | (exemple : Vapeur | Cendre).",
-    "Noms courts et concrets : 1 à 3 mots chacun, sans phrase, sans numérotation, sans explication.",
-    "",
-    "### Réponse"
-  ].join("\n");
+  const list = names.join(" + ");
+  return (
+    "Tu es le moteur d'un jeu de science. On combine des \u00e9l\u00e9ments ; il en r\u00e9sulte TOUJOURS au moins un nouvel \u00e9l\u00e9ment.\n" +
+    "\u00c9l\u00e9ments combin\u00e9s : " + list + "\n" +
+    "Privil\u00e9gie les \u00e9l\u00e9ments connus, mais tu peux inventer.\n" +
+    "Un \u00e9l\u00e9ment peut tout aussi bien \u00eatre une mol\u00e9cule, qu'un physicien connu, un t\u00e9lescope, une bact\u00e9rie, ou m\u00eame un \u00e9v\u00e9nement.\n" +
+    "Le m\u00e9lange peut para\u00eetre improbable : invente le ou les \u00e9l\u00e9ments obtenus (un mat\u00e9riau, un ph\u00e9nom\u00e8ne, un objet, une m\u00e9taphore concr\u00e8te). Ne r\u00e9ponds JAMAIS que cela n'existe pas, ne r\u00e9ponds jamais RIEN.\n" +
+    "R\u00e9ponds UNIQUEMENT par des \u00e9l\u00e9ments au format exact, s\u00e9par\u00e9s par | :\n" +
+    "Nom de l'\u00e9l\u00e9ment :: un-seul-emoji\n" +
+    "Exemple : Vapeur :: \uD83D\uDCA8 | Cendre :: \uD83C\uDF2B\uFE0F\n" +
+    "Noms courts et concrets : 1 \u00e0 3 mots chacun, sans phrase, sans num\u00e9rotation, sans explication."
+  );
 }
 
 async function requestHorde(model, prompt) {
@@ -809,7 +875,7 @@ async function requestHorde(model, prompt) {
       prompt: prompt,
       models: [model.name],
       params: {
-        max_length: 100,
+        max_length: 120,
         max_context_length: 400,
         temperature: 0.7,
         top_p: 0.95,
@@ -847,33 +913,45 @@ async function requestHorde(model, prompt) {
 }
 
 function extractResultText(raw) {
-  let text = (raw || "").trim();
-  if (!text.includes("|")) {
-    const lines = text
-      .split("\n")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (lines.length) text = lines[lines.length - 1];
+  let text = "";
+  if (typeof raw === "string") text = raw;
+  else if (raw && typeof raw.text === "string") text = raw.text;
+  else if (raw && Array.isArray(raw.results)) {
+    text = raw.results.map((r) => (typeof r === "string" ? r : r && r.text) || "").join("\n");
+  } else if (raw && Array.isArray(raw.generations)) {
+    text = raw.generations.map((g) => (g && g.text) || "").join("\n");
   }
-  const colonIndex = text.lastIndexOf(":");
-  if (colonIndex !== -1 && colonIndex < text.length - 1) text = text.slice(colonIndex + 1);
   text = text
-    .replace(/^[\s"'«»\-*–—•=>]+/, "")
-    .replace(/[\s"'«»\-.•]+$/, "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<think>[\s\S]*/i, "")
     .trim();
-  if (!text) return null;
-  if (text.length > 200) text = text.slice(0, 200).trim();
-  return text;
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return "";
+  const pairLines = lines.filter((l) => l.includes("::"));
+  if (pairLines.length) return pairLines.join(" | ");
+  let last = lines[lines.length - 1];
+  last = last.replace(/^[^A-Za-z\u00c0-\u017f0-9*"'«]+/, "").replace(/[:;]\s*$/, "").trim();
+  return last;
+}
+
+function cleanEmoji(raw) {
+  if (!raw) return null;
+  let e = String(raw).trim();
+  e = e.replace(/^[\s"'«».,;:!?~*_\-]+/, "").replace(/[\s"'«».,;:!?~*_\-]+$/, "");
+  if (!e || e.length > 16) return null;
+  const hasSymbol = Array.from(e).some((ch) => ch.codePointAt(0) > 0x2500);
+  if (!hasSymbol) return null;
+  return e;
 }
 
 function cleanCandidate(part) {
   const name = part
     .trim()
-    .replace(/^[\s"'«»\-*•]+/, "")
-    .replace(/[\s"'«»\-.•]+$/, "")
+    .replace(/^[\s"'«»\-*\u2022]+/, "")
+    .replace(/[\s"'«»\-*\u2022.]+$/, "")
     .trim();
   if (name.length < 2 || name.length > 40) return null;
-  if (!/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’ -]*$/.test(name)) return null;
+  if (!/^[A-Za-z\u00c0-\u00ff][A-Za-z\u00c0-\u00ff'\u2019 -]*$/.test(name)) return null;
   if (name.split(/\s+/).length > 3) return null;
   if (JUNK_RE.test(name)) return null;
   return name;
@@ -886,21 +964,31 @@ function parseResults(raw, inputs) {
   const inputNorms = new Set(inputs.map(normalizeName));
   const seen = new Set();
   const results = [];
-  const parts = text.split(/\||,|;|·|•|\+| et /i);
+  const emojis = {};
+  const parts = text.split(/\||,|;|\u00b7|\u2022|\+| et /i);
   for (const part of parts) {
-    const name = cleanCandidate(part);
+    let chunk = part;
+    let emoji = null;
+    if (chunk.includes("::")) {
+      const idx = chunk.indexOf("::");
+      emoji = cleanEmoji(chunk.slice(idx + 2));
+      chunk = chunk.slice(0, idx);
+    }
+    const name = cleanCandidate(chunk);
     if (!name) continue;
     const norm = normalizeName(name);
     if (!norm || NOTHING_WORDS.has(norm) || inputNorms.has(norm) || seen.has(norm)) continue;
     seen.add(norm);
-    results.push(name.charAt(0).toUpperCase() + name.slice(1));
+    const titled = name.charAt(0).toUpperCase() + name.slice(1);
+    if (emoji) emojis[titled] = emoji;
+    results.push(titled);
     if (results.length >= 5) break;
   }
-  return results.length ? results : null;
+  return results.length ? { results, emojis } : null;
 }
 
 function elision(word) {
-  return /^[aeioûyéèêà]/.test(word) ? "d'" + word : "de " + word;
+  return /^[aeio\u00fby\u00e9\u00e8\u00ea\u00e0]/.test(word) ? "d'" + word : "de " + word;
 }
 
 function fallbackName(names) {
@@ -919,30 +1007,102 @@ function fallbackName(names) {
 }
 
 async function generateCombination(names, onModelPicked) {
-  const exclude = new Set();
+  const failed = new Set();
   let lastError = null;
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 5; attempt++) {
     await getOnlineModels();
-    const model = pickModel(exclude);
+    let model = pickModel(failed);
+    if (!model) {
+      await sleep(1500);
+      model = pickModel(failed);
+    }
+    if (!model) break;
     if (onModelPicked) onModelPicked(model);
+    busyModels.add(model.name);
     try {
       const answer = await requestHorde(model, buildPrompt(names));
-      const results = parseResults(answer.text, names);
-      if (results && results.length) {
-        return { results: results, model: answer.model };
+      const parsed = parseResults(answer.text, names);
+      if (parsed && parsed.results.length) {
+        return {
+          combo: normalizeCombo({ r: parsed.results, e: parsed.emojis }),
+          model: answer.model
+        };
       }
       lastError = new Error("REFUS");
-      exclude.add(model.name);
+      failed.add(model.name);
     } catch (err) {
       lastError = err;
-      exclude.add(model.name);
+      failed.add(model.name);
       if (String(err.message) === "TEMPS_DEPASSE") break;
+    } finally {
+      busyModels.delete(model.name);
     }
   }
   if (lastError && String(lastError.message) === "REFUS") {
-    return { results: [fallbackName(names)], model: "secours local" };
+    const name = fallbackName(names);
+    return { combo: { r: [name], e: {} }, model: "secours local" };
   }
   throw lastError || new Error("ECHEC_GENERATION");
+}
+
+function dbBase() {
+  return DB_URL ? String(DB_URL).replace(/\/+$/, "") : "";
+}
+
+async function lookupSharedDB(key) {
+  const base = dbBase();
+  if (!base) return null;
+  try {
+    const res = await fetch(base + "/combos/" + encodeURIComponent(key) + ".json");
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data ? normalizeCombo(data) : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+async function publishToSharedDB(key, combo) {
+  const base = dbBase();
+  if (!base) return false;
+  try {
+    const res = await fetch(base + "/combos/" + encodeURIComponent(key) + ".json", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(combo)
+    });
+    return res.ok;
+  } catch (err) {
+    return false;
+  }
+}
+
+async function loadSharedDB() {
+  const base = dbBase();
+  if (!base) return 0;
+  try {
+    const res = await fetch(base + "/combos.json");
+    if (!res.ok) return 0;
+    const data = await res.json();
+    if (!data || typeof data !== "object") return 0;
+    let added = 0;
+    Object.keys(data).forEach((key) => {
+      const combo = normalizeCombo(data[key]);
+      if (!combo) return;
+      if (!state.combos.has(key)) {
+        state.combos.set(key, combo);
+        combo.r.forEach((name) => {
+          if (!state.discovered.has(name)) {
+            state.discovered.set(name, { recipe: null, emoji: combo.e ? combo.e[name] : undefined });
+          }
+        });
+        added++;
+      }
+    });
+    return added;
+  } catch (err) {
+    return 0;
+  }
 }
 
 function save() {
@@ -961,7 +1121,10 @@ function load() {
     if (!raw) return false;
     const data = JSON.parse(raw);
     data.discovered.forEach((entry) => state.discovered.set(entry[0], entry[1]));
-    data.combos.forEach((entry) => state.combos.set(entry[0], entry[1]));
+    data.combos.forEach((entry) => {
+      const combo = normalizeCombo(entry[1]);
+      if (combo) state.combos.set(entry[0], combo);
+    });
     state.recentDiscoveries = data.recentDiscoveries || [];
     (data.chips || []).forEach((c) => {
       if (state.discovered.has(c.name)) addChip(c.name, c.x, c.y, false);
@@ -975,11 +1138,43 @@ function load() {
 function mergeShared() {
   const shared = window.SHARED_COMBOS || {};
   Object.keys(shared).forEach((key) => {
-    if (!state.combos.has(key)) {
-      state.combos.set(key, shared[key]);
-      sharedMergedCount++;
+    if (state.combos.has(key)) return;
+    const combo = normalizeCombo(shared[key]);
+    if (!combo) return;
+    state.combos.set(key, combo);
+    sharedMergedCount++;
+    combo.r.forEach((name) => {
+      if (!state.discovered.has(name)) {
+        state.discovered.set(name, { recipe: null, emoji: combo.e ? combo.e[name] : undefined });
+      }
+    });
+  });
+}
+
+function emojiOf(name) {
+  const meta = state.discovered.get(name);
+  if (meta && meta.emoji) return meta.emoji;
+  if (BASE_EMOJIS[name]) return BASE_EMOJIS[name];
+  return "\u2697\uFE0F";
+}
+
+function registerResults(combo, names) {
+  const key = comboKey(names);
+  if (!state.combos.has(key)) state.combos.set(key, combo);
+  const fresh = [];
+  combo.r.forEach((name) => {
+    const existing = state.discovered.get(name);
+    if (!existing) {
+      fresh.push(name);
+      state.discovered.set(name, { recipe: names, emoji: combo.e ? combo.e[name] : undefined });
+    } else if (!existing.emoji && combo.e && combo.e[name]) {
+      existing.emoji = combo.e[name];
     }
   });
+  if (fresh.length) {
+    state.recentDiscoveries = fresh.concat(state.recentDiscoveries).slice(0, 8);
+  }
+  return fresh;
 }
 
 function updateProgress() {
@@ -999,10 +1194,14 @@ function renderSidebar(filter) {
     const num = document.createElement("span");
     num.className = "entry-num";
     num.textContent = String(i + 1).padStart(2, "0");
+    const emoji = document.createElement("span");
+    emoji.className = "entry-emoji";
+    emoji.textContent = emojiOf(name);
     const label = document.createElement("span");
     label.className = "entry-name";
     label.textContent = name;
     item.appendChild(num);
+    item.appendChild(emoji);
     item.appendChild(label);
     item.addEventListener("click", () => spawnFromSidebar(name));
     listEl.appendChild(item);
@@ -1033,7 +1232,7 @@ function addChip(name, x, y, animate) {
   chip.box.style.setProperty("--tilt", (Math.random() * 2.4 - 1.2).toFixed(2) + "deg");
   const emoji = document.createElement("span");
   emoji.className = "emoji";
-  emoji.textContent = emojiFor(name);
+  emoji.textContent = emojiOf(name);
   const label = document.createElement("span");
   label.className = "label";
   label.textContent = name;
@@ -1075,7 +1274,7 @@ function toggleSelect(chip) {
     chip.box.classList.remove("selected");
   } else {
     if (selection.size >= MAX_COMBINE) {
-      showToast("Dix éléments maximum par combinaison.", "error");
+      showToast("Dix \u00e9l\u00e9ments maximum par combinaison.", "error");
       return;
     }
     selection.add(chip.id);
@@ -1093,7 +1292,7 @@ function clearSelection() {
 function updateCombineBar() {
   const count = selection.size;
   if (count >= 2) {
-    combineBarEl.textContent = "Combiner " + count + " éléments";
+    combineBarEl.textContent = "Combiner " + count + " \u00e9l\u00e9ments";
     combineBarEl.classList.remove("hidden");
   } else {
     combineBarEl.classList.add("hidden");
@@ -1179,8 +1378,22 @@ async function combineChips(chips) {
   const midX = avg((c) => c.x) + 40;
   const midY = avg((c) => c.y);
 
-  if (state.combos.has(key)) {
-    applyResults(state.combos.get(key), { model: null }, midX, midY);
+  const known = state.combos.get(key) || normalizeCombo((window.SHARED_COMBOS || {})[key]);
+  if (known) {
+    registerResults(known, names);
+    applyResults(known, { model: null, fresh: [] }, midX, midY);
+    updateProgress();
+    renderSidebar(searchEl.value);
+    save();
+    return;
+  }
+
+  const remote = await lookupSharedDB(key);
+  if (remote) {
+    registerResults(remote, names);
+    applyResults(remote, { model: null, fresh: [] }, midX, midY);
+    updateProgress();
+    renderSidebar(searchEl.value);
     save();
     return;
   }
@@ -1192,17 +1405,15 @@ async function combineChips(chips) {
     const answer = await generateCombination(names, (m) => {
       brew.querySelector(".model").textContent = m.name;
     });
-    state.combos.set(key, answer.results);
-    const fresh = answer.results.filter((r) => !state.discovered.has(r));
-    answer.results.forEach((r) => state.discovered.set(r, { recipe: names }));
-    if (fresh.length) {
-      state.recentDiscoveries = fresh.concat(state.recentDiscoveries).slice(0, 8);
-    }
+    const fresh = registerResults(answer.combo, names);
     removeBrew(brew);
-    applyResults(answer.results, { model: answer.model, fresh: fresh }, midX, midY);
+    applyResults(answer.combo, { model: answer.model, fresh: fresh }, midX, midY);
     updateProgress();
     renderSidebar(searchEl.value);
     save();
+    publishToSharedDB(key, answer.combo).then((ok) => {
+      if (ok) showToast("M\u00e9lange enregistr\u00e9 dans le carnet commun.");
+    });
   } catch (err) {
     removeBrew(brew);
     chips.forEach((c) => addChip(c.name, c.x, c.y, true));
@@ -1210,7 +1421,8 @@ async function combineChips(chips) {
   }
 }
 
-function applyResults(results, info, x, y) {
+function applyResults(combo, info, x, y) {
+  const results = combo ? combo.r : null;
   if (!results || !results.length) return;
   results.forEach((name, i) => {
     const chip = addChip(name, x + (i - (results.length - 1) / 2) * 36, y + (i % 2) * 54, true);
@@ -1220,14 +1432,14 @@ function applyResults(results, info, x, y) {
   if (info.fresh && info.fresh.length) {
     showToast("Nouveau : " + info.fresh.join(", "), "discovery", info.model);
   } else if (info.model) {
-    showToast(emojiFor(results[0]) + " " + results.join(" | "), "success", info.model);
+    showToast(emojiOf(results[0]) + " " + results.join(" | "), "success", info.model);
   }
 }
 
 function createBrew(x, y) {
   const brew = document.createElement("div");
   brew.className = "brew";
-  brew.innerHTML = '<span class="spin">\u2733</span><span class="model">Choix du modèle…</span>';
+  brew.innerHTML = '<span class="spin">\u2733</span><span class="model">Choix du mod\u00e8le\u2026</span>';
   brew.style.left = Math.max(6, x) + "px";
   brew.style.top = Math.max(6, y) + "px";
   boardEl.appendChild(brew);
@@ -1240,9 +1452,9 @@ function removeBrew(brew) {
 
 function errorMessage(err) {
   const code = String(err && err.message);
-  if (code === "RATE_LIMITED") return "La Horde est saturée. Réessaie dans un instant.";
-  if (code === "TEMPS_DEPASSE") return "Aucun worker n'a répondu à temps. Réessaie.";
-  return "La Horde n'a pas répondu (" + code + "). Réessaie.";
+  if (code === "RATE_LIMITED") return "La Horde est satur\u00e9e. R\u00e9essaie dans un instant.";
+  if (code === "TEMPS_DEPASSE") return "Aucun worker n'a r\u00e9pondu \u00e0 temps. R\u00e9essaie.";
+  return "La Horde n'a pas r\u00e9pondu (" + code + "). R\u00e9essaie.";
 }
 
 function showToast(text, kind, model) {
@@ -1275,7 +1487,8 @@ function exportShared() {
   const merged = {};
   const shared = window.SHARED_COMBOS || {};
   Object.keys(shared).forEach((key) => {
-    merged[key] = shared[key];
+    const combo = normalizeCombo(shared[key]);
+    if (combo) merged[key] = combo;
   });
   state.combos.forEach((value, key) => {
     merged[key] = value;
@@ -1290,48 +1503,33 @@ function exportShared() {
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
-  showToast("Carnet partagé téléchargé. Envoie-le à la racine du site Neocities pour le publier.");
-}
-
-function showWelcome() {
-  openModal(
-    "<h1>Science Alchemy</h1>" +
-    "<p>Des éléments se combinent et le carnet en invente un nouveau.</p>" +
-    "<h3>Comment jouer</h3>" +
-    "<ul>" +
-    "<li>Glisse un élément sur un autre pour les mélanger.</li>" +
-    "<li>Ou clique sur plusieurs éléments — jusqu'à dix — puis « Combiner ».</li>" +
-    "<li>Clique un élément de l'index pour le remettre sur le plateau.</li>" +
-    "<li>Tout est sauvegardé dans ce navigateur.</li>" +
-    "</ul>" +
-    "<h3>Qui invente les éléments</h3>" +
-    "<p>Chaque mélange part sur un modèle de l'AI Horde, tiré au sort : les gros modèles scientifiques sortent plus souvent que les petits. Si le modèle tiré ne répond pas, un autre prend le relais.</p>"
-  );
+  showToast("Carnet partag\u00e9 t\u00e9l\u00e9charg\u00e9. Envoie-le \u00e0 la racine du site Neocities pour le publier.");
 }
 
 function showModels() {
-  const rows = MODEL_POOL.map(
-    (m) =>
+  const rows = MODEL_POOL.map((m) => {
+    const p = modelParams(m.name);
+    const weight = m.weight.toFixed(1).replace(".", ",");
+    return (
       '<tr><td><span class="rank rank-' +
       m.rank.toLowerCase() +
       '">' +
       m.rank +
       "</span>" +
       m.name +
-      "</td><td>×" +
-      m.weight +
+      "</td><td>\u00d7" + weight +
+      (p != null ? " \u00b7 " + p + " B" : " \u00b7 taille ?") +
       "</td></tr>"
-  ).join("");
+    );
+  }).join("");
   openModal(
-    "<h1>Les modèles</h1>" +
-    "<p>Chaque combinaison part sur un modèle tiré au sort. Plus le rang est haut, plus il a de chances de sortir :</p>" +
+    "<h1>Les mod\u00e8les</h1>" +
+    "<p>Chaque combinaison part sur un mod\u00e8le tir\u00e9 au sort, pond\u00e9r\u00e9 de \u00d70,1 \u00e0 \u00d72,1 selon sa pertinence : les gros mod\u00e8les scientifiques sortent plus souvent.</p>" +
     "<ul>" +
-    "<li><strong>S</strong> — gros modèles scientifiques, poids 10</li>" +
-    "<li><strong>A</strong> — intermédiaires, poids 5</li>" +
-    "<li><strong>B</strong> — orientés narration, poids 2</li>" +
-    "<li><strong>C</strong> — très petits, poids 0,4</li>" +
+    "<li>Un mod\u00e8le d\u00e9j\u00e0 en train de travailler n'est jamais retir\u00e9 une deuxi\u00e8me fois.</li>" +
+    "<li>Un mod\u00e8le hors ligne est \u00e9cart\u00e9 et le tirage est relanc\u00e9.</li>" +
+    "<li>Le filtre \u00ab Taille max \u00bb limite le tirage aux mod\u00e8les sous le nombre de milliards de param\u00e8tres choisi.</li>" +
     "</ul>" +
-    '<p class="muted">Un modèle hors ligne est écarté et le tirage est relancé. Si aucun ne répond, un nom de secours est fabriqué localement.</p>' +
     '<table class="model-table">' +
     rows +
     "</table>"
@@ -1351,6 +1549,14 @@ combineBarEl.addEventListener("click", () => {
   if (chips.length >= 2) combineChips(chips);
 });
 
+paramFilterEl.addEventListener("change", () => {
+  const value = paramFilterEl.value;
+  maxParams = value ? Number(value) : null;
+  try {
+    localStorage.setItem(PARAM_KEY, value);
+  } catch (err) {}
+});
+
 document.getElementById("clearBtn").addEventListener("click", () => {
   Array.from(state.chips).forEach(removeChip);
   clearSelection();
@@ -1358,12 +1564,23 @@ document.getElementById("clearBtn").addEventListener("click", () => {
 });
 
 document.getElementById("resetBtn").addEventListener("click", () => {
-  if (!confirm("Effacer le carnet et repartir des quatre éléments de base ?")) return;
+  if (!confirm("Effacer le carnet et repartir des quatre \u00e9l\u00e9ments de base ?")) return;
   localStorage.removeItem(SAVE_KEY);
   location.reload();
 });
 
-function init() {
+function loadMaxParams() {
+  try {
+    const value = localStorage.getItem(PARAM_KEY);
+    if (value != null && value !== "") {
+      maxParams = Number(value);
+      paramFilterEl.value = value;
+    }
+  } catch (err) {}
+}
+
+async function init() {
+  loadMaxParams();
   const loaded = load();
   mergeShared();
   if (!loaded) {
@@ -1377,29 +1594,36 @@ function init() {
       [50, 30]
     ];
     BASE_ELEMENTS.forEach((name, i) => {
-      state.discovered.set(name, { recipe: null });
+      state.discovered.set(name, { recipe: null, emoji: BASE_EMOJIS[name] });
       addChip(name, cx + offsets[i][0], cy + offsets[i][1], true);
     });
-    showWelcome();
   }
   updateProgress();
   renderSidebar();
+  const dbAdded = await loadSharedDB();
+  if (dbAdded) {
+    updateProgress();
+    renderSidebar(searchEl.value);
+    showToast(
+      dbAdded +
+        (dbAdded > 1 ? " m\u00e9langes" : " m\u00e9lange") +
+        " charg\u00e9" + (dbAdded > 1 ? "s" : "") +
+        " du carnet commun."
+    );
+  }
   if (sharedMergedCount) {
     showToast(
       sharedMergedCount +
-        (sharedMergedCount > 1 ? " mélanges" : " mélange") +
-        " déjà réalisé" +
-        (sharedMergedCount > 1 ? "s" : "") +
-        " ici, chargé" +
-        (sharedMergedCount > 1 ? "s" : "") +
-        " du carnet partagé."
+        (sharedMergedCount > 1 ? " m\u00e9langes" : " m\u00e9lange") +
+        " d\u00e9j\u00e0 r\u00e9alis\u00e9" + (sharedMergedCount > 1 ? "s" : "") +
+        " ici, charg\u00e9" + (sharedMergedCount > 1 ? "s" : "") +
+        " du carnet partag\u00e9."
     );
   }
   if (state.chips.length > 4) hideHint();
 }
 
 init();
-
   </script>
 </body>
 </html>
