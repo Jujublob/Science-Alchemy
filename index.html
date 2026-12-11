@@ -756,7 +756,7 @@ main {
     </aside>
 
     <div id="board" aria-label="Carnet de combinaisons">
-      <p id="hint" class="hint">Glisse un élément sur un autre — ou clique sur plusieurs, puis « Combiner ».</p>
+      <p id="hint" class="hint">Clique plusieurs éléments, puis glisse-les ensemble sur une cible — ou « Combiner ».</p>
       <div id="trash" aria-label="Glisser ici pour jeter">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
         <span>Jeter</span>
@@ -957,7 +957,7 @@ function buildPrompt(names) {
     "R\u00e9ponds UNIQUEMENT par des \u00e9l\u00e9ments au format exact, s\u00e9par\u00e9s par | :\n" +
     "Nom de l'\u00e9l\u00e9ment :: un-seul-emoji\n" +
     "Évite de faire trop d'éléments : fais-en un minimum, produits par les éléments combinés. Un seul, c'est très bien.\n" +
-    "Créé toujour des éléments qui EXISTE(NT) que ce soit dans un film ou dans la vraie vie, mais en tout cas n'invente pas d'éléments qui n'ont ni queue ni tete, fait un véritable mélange.\n" +
+    "Crée toujours des éléments qui existent, que ce soit dans un film ou dans la vraie vie ; n'invente pas d'éléments qui n'ont ni queue ni tête, et fais un véritable mélange.\n" +
     "Exemple : Vapeur :: \uD83D\uDCA8 | Cendre :: \uD83C\uDF2B\uFE0F\n" +
     "Noms courts et concrets : 1 \u00e0 3 mots chacun, sans phrase, sans num\u00e9rotation, sans explication."
   );
@@ -1465,13 +1465,25 @@ boardEl.addEventListener("pointerdown", (event) => {
   if (!chip) return;
   event.preventDefault();
   const rect = boardEl.getBoundingClientRect();
+  const group = [chip];
+  if (selection.has(chip.id)) {
+    state.chips.forEach((c) => {
+      if (c !== chip && selection.has(c.id) && group.length < MAX_COMBINE) group.push(c);
+    });
+  }
   drag = {
     chip: chip,
+    group: group,
     offsetX: event.clientX - rect.left - chip.x,
     offsetY: event.clientY - rect.top - chip.y,
+    offsets: group.map((c) => ({
+      chip: c,
+      dx: event.clientX - rect.left - c.x,
+      dy: event.clientY - rect.top - c.y
+    })),
     moved: false
   };
-  chip.box.classList.add("dragging");
+  group.forEach((c) => c.box.classList.add("dragging"));
   chipEl.setPointerCapture(event.pointerId);
 });
 
@@ -1485,10 +1497,12 @@ document.addEventListener("pointermove", (event) => {
     if (!drag || !lastPointerEvent) return;
     const ev = lastPointerEvent;
     const rect = boardEl.getBoundingClientRect();
-    setChipPosition(drag.chip, ev.clientX - rect.left - drag.offsetX, ev.clientY - rect.top - drag.offsetY);
+    drag.offsets.forEach((o) => {
+      setChipPosition(o.chip, ev.clientX - rect.left - o.dx, ev.clientY - rect.top - o.dy);
+    });
     const target = findDropTarget(ev);
     state.chips.forEach((c) => {
-      if (c !== drag.chip) c.box.classList.remove("drop-target");
+      if (!drag.group.includes(c)) c.box.classList.remove("drop-target");
     });
     if (target) target.box.classList.add("drop-target");
     trashEl.classList.toggle("hover", trashHit(ev));
@@ -1498,7 +1512,8 @@ document.addEventListener("pointermove", (event) => {
 document.addEventListener("pointerup", (event) => {
   if (!drag) return;
   const chip = drag.chip;
-  chip.box.classList.remove("dragging");
+  const group = drag.group;
+  group.forEach((c) => c.box.classList.remove("dragging"));
   const moved = drag.moved;
   const target = moved ? findDropTarget(event) : null;
   state.chips.forEach((c) => c.box.classList.remove("drop-target"));
@@ -1509,11 +1524,16 @@ document.addEventListener("pointerup", (event) => {
     return;
   }
   if (trashHit(event)) {
-    trashChip(chip);
+    group.forEach(trashChip);
     return;
   }
   if (!target) return;
-  combineChips([chip, target]);
+  const all = group.includes(target) ? group : group.concat([target]);
+  if (all.length > MAX_COMBINE) {
+    showToast("Dix \u00e9l\u00e9ments maximum par combinaison.", "error");
+    return;
+  }
+  combineChips(all);
 });
 
 document.addEventListener("keydown", (event) => {
@@ -1538,13 +1558,13 @@ function trashChip(chip) {
 }
 
 function findDropTarget(event) {
-  const dragged = drag ? drag.chip : null;
+  const excluded = drag ? drag.group : [];
   const elements = document.elementsFromPoint(event.clientX, event.clientY);
   for (const el of elements) {
     const chipEl = el.closest ? el.closest(".chip") : null;
     if (!chipEl) continue;
     const candidate = state.chips.find((c) => c.id === Number(chipEl.dataset.id));
-    if (candidate && candidate !== dragged) return candidate;
+    if (candidate && !excluded.includes(candidate)) return candidate;
   }
   return null;
 }
