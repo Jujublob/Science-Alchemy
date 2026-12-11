@@ -1674,6 +1674,7 @@ async function combineChips(chips) {
 
   const known = state.combos.get(key) || normalizeCombo((window.SHARED_COMBOS || {})[key]);
   if (known) {
+    chips.forEach(removeChip);
     registerResults(known, names);
     applyResults(known, { model: null, fresh: [] }, midX, midY);
     updateProgress();
@@ -1684,6 +1685,7 @@ async function combineChips(chips) {
 
   const remote = await lookupSharedDB(key);
   if (remote) {
+    chips.forEach(removeChip);
     registerResults(remote, names);
     applyResults(remote, { model: null, fresh: [] }, midX, midY);
     updateProgress();
